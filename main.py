@@ -13,15 +13,15 @@ from astrbot.api.util import get_astrbot_version
 from astrbot.api.web import (
     PluginUploadFile,
     error_response,
-    file_response,
     json_response,
     request,
+    stream_response,
 )
 
 from .core.api import Api, ApiError, Call, Download
 from .core.scanner import SELF_NAME, scan
 from .core.service import HelpMenu
-from .core.storage import MAX_IMPORT_BYTES, write_atomic
+from .core.storage import MAX_IMPORT_BYTES
 
 TOOL_NAME = "send_help_menu"
 
@@ -29,10 +29,9 @@ TOOL_NAME = "send_help_menu"
 class HelpMenuPlugin(Star):
     def __init__(self, context: Context, config: AstrBotConfig) -> None:
         super().__init__(context)
-        self.data_dir = Path(StarTools.get_data_dir(SELF_NAME))
         image_config = config.get("image")
         self.menu = HelpMenu(
-            self.data_dir,
+            Path(StarTools.get_data_dir(SELF_NAME)),
             logger,
             image_config=image_config if isinstance(image_config, dict) else {},
             scan=lambda: scan(self.context, logger),
@@ -142,9 +141,12 @@ class HelpMenuPlugin(Star):
             except ApiError as exc:
                 return error_response(str(exc), status_code=exc.status)
             if isinstance(result, Download):
-                target = self.data_dir / "cache" / result.filename
-                write_atomic(target, result.content)
-                return file_response(target, filename=result.filename, content_type="application/json")
+                # 直接返回内容，不在磁盘上留文件
+                return stream_response(
+                    iter([result.content]),
+                    content_type="application/json",
+                    headers={"Content-Disposition": f'attachment; filename="{result.filename}"'},
+                )
             return json_response(result)
 
         handle.__name__ = f"web_{path.replace('/', '_')}"

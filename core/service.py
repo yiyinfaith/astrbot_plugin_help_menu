@@ -18,6 +18,8 @@ from .storage import AssetStore, FontStore, LayoutStore, layout_assets, write_at
 FORMATS = ("auto", "png", "jpeg")
 # 同样的内容刚失败过就先不重试，免得每条指令都等到超时
 RETRY_AFTER = 60
+# 出图失败后在后台自动重试的次数，间隔逐次加倍。比如服务器重启时文转图服务还没起来
+MAX_RETRIES = 5
 # 宿主先发出“插件已停用”的通知，随后才改插件状态，等一会儿再看指令列表
 SETTLE_SECONDS = 1
 # 插件变动后安静这么久才出图；最近自动出图越频繁，等得越久
@@ -58,6 +60,7 @@ class HelpMenu:
         self._job_key = ""
         self._auto_times: deque[float] = deque(maxlen=8)
         self._failed: tuple[str, float, Exception] | None = None
+        self._retries = 0
 
     @property
     def layout(self) -> dict[str, Any]:
@@ -80,8 +83,11 @@ class HelpMenu:
         font = self.fonts.path(layout["theme"]["font"])
         return payload, font, fingerprint(payload, self.output, font)
 
+    def _images(self) -> list[Path]:
+        return [x for x in self.cache_dir.glob("help-*") if x.suffix in (".png", ".jpg")]
+
     def _find(self, key: str) -> Path | None:
-        return next((x for x in self.cache_dir.glob(f"help-{key}.*") if x.is_file()), None)
+        return next((x for x in self._images() if x.stem == f"help-{key}"), None)
 
     def cached(self) -> Path | None:
         """内容没变且图片还在时返回图片，不会触发渲染。"""
@@ -89,7 +95,7 @@ class HelpMenu:
 
     def latest(self) -> Path | None:
         """最近一次成功的图，内容可能已经过时。"""
-        return max(self.cache_dir.glob("help-*"), key=lambda x: x.stat().st_mtime, default=None)
+        return max(self._images(), key=lambda x: x.stat().st_mtime, default=None)
 
     # ---------- 出图 ----------
 
@@ -97,8 +103,10 @@ class HelpMenu:
         return self._job is not None and not self._job.done()
 
     def _start(self, snapshot: tuple[dict[str, Any], Path | None, str]) -> asyncio.Task[Path]:
-        """开始出图。内容相同的正在画就接着等，内容过时的立即取消。"""
-        self._stop_timer()
+        """开始出图。内容相同的正在画就接着等，内容过时的立即取消。
+
+        不动计时器：插件刚变动、指令列表还没更新时也可能走到这里，稍后还要再比较一次。
+        """
         key = snapshot[2]
         if self._running():
             if self._job_key == key:
@@ -117,9 +125,11 @@ class HelpMenu:
             data, suffix = await self.renderer.render(payload, self.output, font, total)
         except Exception as exc:
             self._failed = (key, time.monotonic(), exc)
+            self._retry_later()
             self._logger.warning(f"[帮助菜单] 帮助图生成失败：{exc}")
             raise
         self._failed = None
+        self._retries = 0
         path = self.cache_dir / f"help-{key}.{suffix}"
         await asyncio.to_thread(write_atomic, path, data)
         for old in self.cache_dir.glob("help-*"):
@@ -129,6 +139,13 @@ class HelpMenu:
             f"[帮助菜单] 帮助图已更新：{total} 条指令，{len(data) / 1024 / 1024:.1f} MB，用时 {time.monotonic() - started:.1f} 秒"
         )
         return path
+
+    def _retry_later(self) -> None:
+        if self._closed or not self._ready or self._timer or self._retries >= MAX_RETRIES:
+            return
+        delay = RETRY_AFTER * 2**self._retries
+        self._retries += 1
+        self._timer = asyncio.get_running_loop().call_later(delay, self._compare)
 
     async def image(self, *, force: bool = False) -> Path:
         """返回最新的帮助图。内容没变直接用现成的，变了或 force 时重新画。"""
@@ -179,6 +196,7 @@ class HelpMenu:
         """插件有变动。内容确实变了才安排出图：取消过时的，等操作停下来再画最新的。"""
         if self._closed or not self._ready:
             return
+        self._retries = 0
         self._stop_timer()
         self._timer = asyncio.get_running_loop().call_later(SETTLE_SECONDS, self._compare)
 
@@ -200,7 +218,8 @@ class HelpMenu:
     def _auto_start(self) -> None:
         self._timer = None
         snapshot = self._snapshot()
-        if not self._closed and not self._find(snapshot[2]):
+        drawing = self._running() and self._job_key == snapshot[2]
+        if not self._closed and not drawing and not self._find(snapshot[2]):
             self._auto_times.append(time.monotonic())
             self._start(snapshot)
 
@@ -211,10 +230,14 @@ class HelpMenu:
 
     def save(self, raw: Any) -> list[str]:
         """保存排版并马上在后台出图。"""
+        before = set(layout_assets(self.layout))
         warnings = self.store.save(raw)
-        self.assets.prune(set(layout_assets(self.layout)))
+        keep = set(layout_assets(self.layout))
+        self.assets.touch(before - keep)
+        self.assets.prune(keep)
+        self._retries = 0
         snapshot = self._snapshot()
-        if not self._find(snapshot[2]):
+        if not self._closed and not self._find(snapshot[2]):
             self._start(snapshot)
         return warnings
 

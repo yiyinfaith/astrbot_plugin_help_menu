@@ -208,9 +208,13 @@ export function arrange(root) {
     }
     cols[index].append(node);
   }
-  // 同一段内各栏只差一点时补齐底边，看起来更整齐；差得多就保持原样，不留大块空白
+  level(root);
+}
+
+/** 同一段内各栏只差一点时补齐底边，看起来更整齐；差得多就保持原样，不留大块空白。 */
+export function level(root) {
   const limit = 110;
-  for (const item of body.querySelectorAll(".hm-band:not(.full)")) {
+  for (const item of root.querySelectorAll(".hm-band:not(.full)")) {
     item.classList.remove("level");
     const bottoms = [...item.children].map((column) => column.lastElementChild?.getBoundingClientRect().bottom ?? null);
     const known = bottoms.filter((value) => value !== null);

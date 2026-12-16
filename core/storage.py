@@ -145,6 +145,12 @@ class AssetStore:
             return None
         return "data:image/webp;base64," + base64.b64encode(path.read_bytes()).decode()
 
+    def touch(self, names: set[str]) -> None:
+        """从现在起重新计算保留时间。刚换下来的图片留一天，撤销后还能用。"""
+        for name in names:
+            if path := self.path(name):
+                os.utime(path)
+
     def prune(self, keep: set[str], *, older_than: float = 24 * 3600) -> None:
         """清掉没有用到的图片；刚上传的留一天，避免误删正在编辑的。"""
         if not self.dir.is_dir():
@@ -222,7 +228,8 @@ class FontStore:
             except Exception as exc:
                 raise StorageError("字体文件无法识别或已损坏") from exc
             suffix = ".otf" if data[:4] == b"OTTO" else ".ttf"
-        stem = re.sub(r"[^\w\-. ()（）]", "_", base.stem).strip(" .")[:60] or "font"
+        # 连续空格要合并：排版里的文字会合并空格，不然按名字找不到文件
+        stem = " ".join(re.sub(r"[^\w\-. ()（）]", "_", base.stem).split()).strip(" .")[:60].strip() or "font"
         name = f"{stem}{suffix}"
         if (self.dir / name).exists() and (self.dir / name).read_bytes() != data:
             name = f"{stem}-{hashlib.sha256(data).hexdigest()[:6]}{suffix}"
@@ -246,7 +253,7 @@ def layout_assets(layout: dict[str, Any]) -> list[str]:
     return [name for name in dict.fromkeys(names) if name]
 
 
-def export_layout(layout: dict[str, Any], assets: AssetStore, fonts: FontStore, *, include_font: bool = False) -> dict[str, Any]:
+def export_layout(layout: dict[str, Any], assets: AssetStore, fonts: FontStore, *, include_font: bool = False) -> bytes:
     """导出为一个自包含的文件：排版加图片，字体按需附带。"""
     bundle: dict[str, Any] = {"format": EXPORT_FORMAT, "layout": layout, "assets": {}, "fonts": {}}
     for name in layout_assets(layout):
@@ -255,7 +262,7 @@ def export_layout(layout: dict[str, Any], assets: AssetStore, fonts: FontStore, 
     font = layout["theme"]["font"]
     if include_font and (path := fonts.path(font)):
         bundle["fonts"][font] = base64.b64encode(path.read_bytes()).decode()
-    return bundle
+    return json.dumps(bundle, ensure_ascii=False, indent=2).encode("utf-8")
 
 
 def _decode(packed: Any, name: str, limit: int) -> bytes | None:

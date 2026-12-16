@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import asyncio
 import base64
-import json
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
 
+from .logos import with_logos
 from .renderer import RenderError
 from .schema import LayoutError, default_layout
 from .service import HelpMenu, image_info
@@ -44,7 +44,6 @@ class Api:
         self._logger = logger
         self.routes: dict[tuple[str, str], Handler] = {
             ("GET", "state"): self.state,
-            ("GET", "scan"): self.scan,
             ("POST", "layout/save"): self.save,
             ("GET", "layout/export"): self.export,
             ("POST", "layout/import"): self.import_,
@@ -82,13 +81,10 @@ class Api:
     async def state(self, _: Call) -> dict[str, Any]:
         return {
             **self._layout_state(),
-            "scan": self._menu.scan(),
+            "scan": await asyncio.to_thread(with_logos, self._menu.scan()),
             "defaults": default_layout(),
             **self._menu.host_info(),
         }
-
-    async def scan(self, _: Call) -> dict[str, Any]:
-        return {"scan": self._menu.scan()}
 
     async def save(self, call: Call) -> dict[str, Any]:
         body = call.json if isinstance(call.json, dict) else {}
@@ -107,14 +103,13 @@ class Api:
     # ---------- 导入导出 ----------
 
     async def export(self, call: Call) -> Download:
-        bundle = await asyncio.to_thread(
+        content = await asyncio.to_thread(
             export_layout,
             self._menu.layout,
             self._menu.assets,
             self._menu.fonts,
             include_font=call.query.get("font") == "1",
         )
-        content = json.dumps(bundle, ensure_ascii=False, indent=2).encode("utf-8")
         return Download("help-menu-layout.json", content)
 
     async def import_(self, call: Call) -> dict[str, Any]:
@@ -135,6 +130,7 @@ class Api:
 
     async def upload_font(self, call: Call) -> dict[str, Any]:
         name = await asyncio.to_thread(self._menu.fonts.add, call.filename, _file(call))
+        self._menu.changed()
         return {"id": name, "fonts": self._menu.fonts.list()}
 
     async def read_font(self, call: Call) -> dict[str, Any]:
@@ -147,6 +143,7 @@ class Api:
         name = call.json.get("id") if isinstance(call.json, dict) else None
         if not self._menu.fonts.remove(name):
             raise ApiError("字体不存在", 404)
+        self._menu.changed()  # 正在用的字体被删时要换成默认字体重画
         return {"fonts": self._menu.fonts.list()}
 
 

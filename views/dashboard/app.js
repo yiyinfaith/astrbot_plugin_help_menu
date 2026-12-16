@@ -154,6 +154,8 @@ async function importLayout() {
   try {
     const result = await bridge.upload("layout/import", file);
     state.fonts = result.fonts;
+    // 之前读取失败的图片可能就在这个文件里，重新读一次
+    for (const id of Object.keys(state.assets)) if (!state.assets[id]) delete state.assets[id];
     replace(result.layout);
     toast(["排版已载入，确认效果后点保存", ...result.warnings].join("。"));
   } catch (error) {
@@ -184,6 +186,7 @@ function bindKeys() {
   document.addEventListener("keydown", (event) => {
     if (!(event.ctrlKey || event.metaKey) || event.altKey || document.querySelector(".overlay")) return;
     const key = event.key.toLowerCase();
+    if (document.body.classList.contains("dragging")) return void ("szy".includes(key) && event.preventDefault());
     const typing = event.target.matches?.("input:not([type=range]):not([type=checkbox]), textarea");
     if (key === "s") save();
     else if (typing) return;

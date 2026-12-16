@@ -30,7 +30,6 @@ const PATHS = {
   eye: '<path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0"/><circle cx="12" cy="12" r="3"/>',
   eyeOff: '<path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.8 10.8 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/>',
   save: '<path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"/><path d="M7 3v4a1 1 0 0 0 1 1h7"/>',
-  refresh: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>',
   plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
   minus: '<path d="M5 12h14"/>',
   search: '<path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/>',
@@ -46,9 +45,6 @@ const PATHS = {
   magic: '<path d="m21.64 3.64-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72"/><path d="m14 7 3 3"/><path d="M5 6v4"/><path d="M19 14v4"/><path d="M10 2v2"/><path d="M7 8H3"/><path d="M21 16h-4"/><path d="M11 3H9"/>',
   up: '<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>',
   down: '<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>',
-  fit: '<path d="M15 3h6v6"/><path d="m21 3-7 7"/><path d="m3 21 7-7"/><path d="M9 21H3v-6"/>',
-  lock: '<circle cx="12" cy="16" r="1"/><rect x="3" y="10" width="18" height="12" rx="2"/><path d="M7 10V7a5 5 0 0 1 10 0v3"/>',
-  check: '<path d="M20 6 9 17l-5-5"/>',
 };
 
 export function icon(name, size = 18) {
@@ -118,6 +114,7 @@ export function dialog({ title, body, actions, width = 440 }) {
       resolve(value);
     };
     const onKey = (event) => {
+      if (openMenu) return; // 先由打开的下拉菜单处理
       if (event.key === "Escape") {
         event.stopPropagation();
         finish(null);
@@ -299,20 +296,6 @@ export function select(options, value, onchange, { label, small, width } = {}) {
   return root;
 }
 
-export function number(value, onchange, { min = 0, max, step = 1, label, suffix, width = 110 } = {}) {
-  const input = h("input", { type: "number", class: "input", min: String(min), step: String(step), "aria-label": label });
-  if (max !== undefined) input.max = String(max);
-  input.value = String(value);
-  input.addEventListener("input", () => {
-    const parsed = Number(input.value);
-    const valid = input.value !== "" && Number.isFinite(parsed) && parsed >= min && (max === undefined || parsed <= max);
-    input.classList.toggle("invalid", !valid);
-    // 空值或越界也要交出去，由保存时统一提示，不能悄悄沿用旧值
-    onchange(valid ? parsed : null);
-  });
-  return h("span", { class: "with-suffix", style: `--w:${width}px` }, input, suffix && h("span", { class: "suffix" }, suffix));
-}
-
 const TAG_LIMIT = 200;
 
 /** 标签输入：回车、空格或逗号分隔，粘贴多个会自动拆开。 */
@@ -392,16 +375,6 @@ export function tags(values, onchange, { label, placeholder, describe } = {}) {
   input.addEventListener("blur", commit);
   draw();
   return box;
-}
-
-/** 配置行：左侧标题和说明，右侧控件；stack 为上下排列。 */
-export function row(title, hint, control, { stack } = {}) {
-  return h(
-    "div",
-    { class: `config-row${stack ? " stack" : ""}` },
-    h("div", { class: "config-copy" }, h("div", { class: "config-title" }, title), hint && h("div", { class: "config-hint" }, hint)),
-    h("div", { class: "config-control" }, control),
-  );
 }
 
 export function empty(text, extra) {

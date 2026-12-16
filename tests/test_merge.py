@@ -124,6 +124,33 @@ def test_custom_command_under_hidden_plugin():
     assert {x["title"]: len(x["items"]) for x in result["sections"]} == {"天气": 2, "点歌": 1}
 
 
+def test_section_keeps_its_title_when_only_moved_commands_are_left():
+    scan = make_scan()
+    scan["plugins"][1]["logo"] = "图标"
+    sections = [{"id": "plugin:music", "icon": "logo", "commands": ["weather/now"]}]
+    result = resolve(scan, hidden_commands=["music/play"], sections=sections)
+    assert {x["title"]: len(x["items"]) for x in result["sections"]} == {"点歌": 1, "天气": 1}
+    slim, _ = compact(scan, normalize_layout({"hidden_commands": ["music/play"], "sections": sections})[0])
+    assert [x["logo"] for x in slim["plugins"]] == ["", "图标"]
+
+
+def test_empty_sections_do_not_take_a_color():
+    result = resolve(make_scan(), sections=[{"id": "custom:empty", "title": "空的"}, *ORDERED])
+    plain = resolve(make_scan(), sections=ORDERED)
+    assert [x["color"] for x in result["sections"] if x["items"]] == [x["color"] for x in plain["sections"]]
+
+
+def test_order_does_not_depend_on_hidden_commands():
+    scan = {"plugins": [plugin(x, x, command(f"{x}/1", x)) for x in "ab"]}
+    custom = [{"id": "1", "name": "说明书", "section": "plugin:a"}]
+    assert list(names(resolve(scan, hidden_commands=["a/1"], custom_commands=custom))) == ["plugin:a", "plugin:b"]
+    # 已卸载插件的板块里只剩隐藏的指令
+    sections = [{"id": "plugin:gone", "commands": ["b/1"]}]
+    custom = [{"id": "1", "name": "说明书", "section": "plugin:gone"}]
+    result = resolve(scan, hidden_commands=["b/1"], custom_commands=custom, sections=sections)
+    assert list(names(result)) == ["plugin:a", "misc"]
+
+
 @pytest.mark.parametrize("count", [1, 24, 25, 130, 131, 260, 261, 400, 401])
 def test_auto_width(count):
     scan = {"plugins": [plugin("a", "甲", *(command(f"a/{x}", f"指令{x}") for x in range(count)))]}

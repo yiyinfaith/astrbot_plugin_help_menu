@@ -72,10 +72,13 @@ export function load(layout, { saved = true, keepHistory = false } = {}) {
     undoStack = [];
     redoStack = [];
   }
-  state.layout = layout;
-  if (saved) savedText = JSON.stringify(layout);
+  const text = JSON.stringify(layout);
+  const changed = text !== JSON.stringify(state.layout);
+  if (changed) state.layout = layout;
+  if (saved) savedText = text;
   lastKey = "";
-  notify("load");
+  // 保存后内容通常没变，不重画左侧面板，正在输入的光标不会丢
+  notify(changed ? "load" : "saved");
 }
 
 /** 修改排版。key 相同的连续修改（比如一直在打字）合并成一次撤销。 */
@@ -239,8 +242,12 @@ export function setPluginVisible(name, visible) {
   edit((layout) => {
     const refs = new Set(pluginOf(name)?.commands.map((command) => command.ref));
     layout.hidden_plugins = toggleIn(layout.hidden_plugins, name, !visible);
-    if (visible) layout.hidden_commands = layout.hidden_commands.filter((ref) => !refs.has(ref));
-    else layout.shown_commands = layout.shown_commands.filter((ref) => !refs.has(ref));
+    if (visible) {
+      layout.hidden_commands = layout.hidden_commands.filter((ref) => !refs.has(ref));
+      // 全是管理员指令的插件，单独打开这些指令，否则开关点了没有反应
+      const all = collectEntries(state.scan, layout);
+      if (![...refs].some((ref) => all.get(ref).visible)) layout.shown_commands = [...new Set([...layout.shown_commands, ...refs])];
+    } else layout.shown_commands = layout.shown_commands.filter((ref) => !refs.has(ref));
   });
 }
 

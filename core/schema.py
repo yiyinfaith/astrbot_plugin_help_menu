@@ -98,10 +98,10 @@ BADGES = ("plugins", "commands", "prefix", "version")
 
 _HEX = re.compile(r"#[0-9a-fA-F]{6}")
 ASSET_ID = re.compile(r"[0-9a-f]{16}\.webp")
-_SECTION_ID = re.compile(r"(?:plugin:.{1,200}|custom:[\w-]{1,64}|misc)")
+_SECTION_ID = re.compile(r"(?:plugin:[^\x00-\x1f\ud800-\udfff]{1,200}|custom:[\w-]{1,64}|misc)")
 _ITEM_ID = re.compile(r"[\w-]{1,64}")
-# 控制字符和会打乱文字方向的字符
-_CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f\u202a-\u202e\u2066-\u2069]")
+# 控制字符、会打乱文字方向的字符，以及写文件和渲染时会报错的落单代理字符
+_CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f\u202a-\u202e\u2066-\u2069\ud800-\udfff]")
 
 
 class LayoutError(ValueError):
@@ -128,11 +128,9 @@ def clean_text(value: Any, limit: int, *, multiline: bool = False) -> str:
     if not isinstance(value, str):
         return ""
     text = _CONTROL.sub("", value.replace("\r\n", "\n"))
-    # JSON 里可能有落单的代理字符，写文件和渲染时会报错
-    text = text.encode("utf-8", "ignore").decode("utf-8")
     if not multiline:
         text = " ".join(text.split())
-    return text.strip()[:limit]
+    return text.strip()[:limit].rstrip()
 
 
 def _strings(value: Any, limit: int, size: int) -> list[str]:
@@ -149,7 +147,12 @@ def _strings(value: Any, limit: int, size: int) -> list[str]:
 
 
 def _is_number(value: Any) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+    if not isinstance(value, (int, float)) or isinstance(value, bool):
+        return False
+    try:
+        return math.isfinite(value)
+    except OverflowError:  # 大到放不进浮点数的整数
+        return False
 
 
 def _option(key: str, value: Any, default: Any) -> tuple[Any, bool]:

@@ -13,6 +13,7 @@ from typing import Any
 from PIL import Image
 
 from .fonts import FontEmbedder
+from .logos import with_logos
 from .merger import CANVAS_DIR
 from .storage import AssetStore
 
@@ -25,7 +26,7 @@ MANY_COMMANDS = 150
 # 超过这个大小就降一档清晰度重画，很多聊天软件显示不了这么大的图
 MAX_SIDE = 16_000
 MAX_BYTES = 10 * 1024 * 1024
-# 页面脚本画好之前的底色。成图里还是这个颜色，说明脚本没有跑起来
+# 页面脚本画好之前的底色。成图里全是这个颜色，说明脚本没有跑起来
 UNDRAWN = (255, 0, 254)
 # 模板里带上这个标识，宿主就不会再塞入用不到的代码高亮脚本
 TEMPLATE = "<!-- astrbot-t2i-shiki-runtime -->{{ html | safe }}"
@@ -73,10 +74,11 @@ def inspect(data: bytes) -> tuple[str, int]:
             suffix = {"PNG": "png", "JPEG": "jpg"}[image.format]
             side = max(image.size)
             image.draft("RGB", (image.width // 8, image.height // 8))
-            corner = image.convert("RGB").getpixel((0, 0))
+            extremes = image.convert("RGB").getextrema()
     except Exception as exc:
         raise RenderError("文转图服务返回的不是图片") from exc
-    if all(abs(a - b) < 12 for a, b in zip(corner, UNDRAWN, strict=True)):
+    # 看整张图而不是一个点：用户自己选的背景色也可能接近这个颜色
+    if all(abs(value - want) < 12 for channel, want in zip(extremes, UNDRAWN, strict=True) for value in channel):
         raise RenderError("文转图服务没能执行页面脚本，可能是服务的浏览器版本太旧")
     return suffix, side
 
@@ -84,7 +86,7 @@ def inspect(data: bytes) -> tuple[str, int]:
 def trim(data: bytes, width: int, quality: int) -> bytes:
     """旧版文转图服务的页面最窄 1280，栏数少时两侧会多出空边。画布在页面正中，裁掉两侧即可。"""
     with Image.open(BytesIO(data)) as image:
-        if image.width <= width:
+        if image.width <= width + 2:  # 差一两个像素是取整误差
             return data
         left = (image.width - width) // 2
         output = BytesIO()
@@ -123,7 +125,7 @@ class Renderer:
         fonts, problem = self._fonts.embed(text, font)
         if problem:
             self._logger.warning(f"[帮助菜单] 上传的字体无法使用，已改用默认字体：{problem}")
-        return page_html({**payload, "assets": images, "fonts": fonts})
+        return page_html({**payload, "scan": with_logos(payload["scan"]), "assets": images, "fonts": fonts})
 
     async def _request(self, html: str, options: dict[str, Any]) -> bytes:
         try:

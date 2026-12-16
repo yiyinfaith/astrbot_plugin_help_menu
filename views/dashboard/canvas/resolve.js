@@ -122,7 +122,7 @@ export function resolve({ scan, layout }, { keepEmpty = false, keepHidden = fals
 
   const add = (id, saved = {}) => {
     const plugin = id.startsWith("plugin:") ? plugins.get(id.slice(7)) : undefined;
-    if (id.startsWith("plugin:") && !plugin && !(saved.commands || []).some((ref) => entries.has(ref))) return;
+    if (id.startsWith("plugin:") && !plugin && !(saved.commands || []).some((ref) => entries.get(ref)?.visible)) return;
     const title = saved.title || plugin?.title || (id === MISC ? "未分类" : id.replace(/^\w+:/, ""));
     sections.set(id, {
       id,
@@ -161,7 +161,8 @@ export function resolve({ scan, layout }, { keepEmpty = false, keepHidden = fals
     rest.get(home).push(entry);
   }
   const visibleCount = (items) => items.filter((item) => item.visible).length;
-  const fresh = [...rest.keys()].filter((id) => !sections.has(id));
+  // 一样多时按插件本来的顺序，未分类放最后
+  const fresh = [...scan.plugins.map((plugin) => pluginSection(plugin.name)), MISC].filter((id) => rest.has(id) && !sections.has(id));
   fresh.sort((a, b) => (a === MISC) - (b === MISC) || visibleCount(rest.get(b)) - visibleCount(rest.get(a)));
   for (const id of fresh) add(id);
   for (const [id, items] of rest) sections.get(id)?.items.push(...items);
@@ -172,7 +173,7 @@ export function resolve({ scan, layout }, { keepEmpty = false, keepHidden = fals
     if (!keepHidden) section.items = section.items.filter((item) => item.visible);
     if (!section.items.length && !(keepEmpty && section.custom)) continue;
     if (section.color === null) section.color = slot;
-    slot += 1;
+    if (section.items.length) slot += 1; // 空板块不出现在图上，不占颜色
     result.push(section);
   }
 

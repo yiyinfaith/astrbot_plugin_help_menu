@@ -19,7 +19,7 @@ CODE_FILES = ("canvas.css", "fonts.css", "icons.js", "art.js", "resolve.js", "ca
 @lru_cache(maxsize=1)
 def code_digest() -> str:
     digest = hashlib.sha256()
-    core = (Path(__file__).with_name(name) for name in ("renderer.py", "fonts.py"))
+    core = (Path(__file__).with_name(name) for name in ("renderer.py", "fonts.py", "logos.py"))
     for path in (*(CANVAS_DIR / name for name in CODE_FILES), *core):
         digest.update(path.read_bytes())
     return digest.hexdigest()
@@ -45,20 +45,24 @@ def compact(scan: dict[str, Any], layout: dict[str, Any]) -> tuple[dict[str, Any
     theme = layout["theme"]
     wants_logo = {x["id"] for x in layout["sections"] if x["icon"] == "logo"}
     custom = [x for x in layout["custom_commands"] if f"custom:{x['id']}" not in hidden]
-    homes = {x["section"] for x in custom}
-    plugins, refs = [], set()
+    visible = {}
     for plugin in scan["plugins"]:
-        commands = []
+        commands = visible[plugin["name"]] = []
         for command in plugin["commands"]:
             ref = command["ref"]
             off = ref in hidden or plugin["name"] in closed or (command["admin"] and not theme["show_admin"])
             if ref in shown or not off:
                 commands.append({**command, **layout["command_overrides"].get(ref, {})})
-                refs.add(ref)
-        if commands or f"plugin:{plugin['name']}" in homes:
-            logo = plugin["logo"] if theme["icon_style"] == "logo" or f"plugin:{plugin['name']}" in wants_logo else ""
-            plugins.append({**plugin, "logo": logo, "commands": commands})
+    refs = {command["ref"] for commands in visible.values() for command in commands}
     refs.update(f"custom:{x['id']}" for x in custom)
+    # 插件自己的指令全隐藏了，但板块里还放着别的指令时，标题和图标仍然要用
+    used = {x["section"] for x in custom} | {x["id"] for x in layout["sections"] if refs.intersection(x["commands"])}
+    plugins = []
+    for plugin in scan["plugins"]:
+        section = f"plugin:{plugin['name']}"
+        if visible[plugin["name"]] or section in used:
+            logo = plugin["logo"] if theme["icon_style"] == "logo" or section in wants_logo else ""
+            plugins.append({**plugin, "logo": logo, "commands": visible[plugin["name"]]})
     slim = {
         **layout,
         "sections": [{**x, "commands": [ref for ref in x["commands"] if ref in refs]} for x in layout["sections"]],

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 
 import pytest
 
@@ -74,13 +75,17 @@ def test_not_a_layout(raw):
 
 def test_odd_numbers_and_characters():
     layout, _ = normalize_layout(
-        {"theme": {"gap": float("nan"), "radius": float("inf"), "columns": True, "command_prefix": "bot "},
+        {"theme": {"gap": float("nan"), "radius": float("inf"), "columns": True, "width": 10**400, "command_prefix": "bot\ud800 "},
+         "sections": [{"id": "plugin:\udfff"}],
          "header": {"title": "a\x00b\ud800\u202ec"}}
     )  # fmt: skip
     default = default_layout()["theme"]
-    assert [layout["theme"][x] for x in ("gap", "radius", "columns")] == [default[x] for x in ("gap", "radius", "columns")]
+    assert [layout["theme"][x] for x in ("gap", "radius", "columns", "width")] == [
+        default[x] for x in ("gap", "radius", "columns", "width")
+    ]
     assert layout["theme"]["command_prefix"] == "bot "
     assert layout["header"]["title"] == "abc"
+    json.dumps(layout, ensure_ascii=False).encode()  # 能写进文件
 
 
 def test_store_keeps_broken_file(tmp_path):
@@ -103,7 +108,7 @@ def test_export_import_round_trip(tmp_path):
     layout = default_layout()
     layout["theme"]["background_image"] = assets.add(png())
     layout["sections"] = normalize_layout({"sections": [{"id": "custom:x", "title": "常用", "commands": ["a/b"]}]})[0]["sections"]
-    bundle = json.dumps(export_layout(layout, assets, fonts)).encode()
+    bundle = export_layout(layout, assets, fonts)
 
     other = AssetStore(tmp_path / "b")
     restored, warnings = import_layout(bundle, other, FontStore(tmp_path / "b"))
@@ -136,6 +141,25 @@ def test_woff2_is_unpacked_on_upload(tmp_path):
     assert name == "我的字体.ttf"
     assert fonts.path(name).read_bytes()[:4] == b"\x00\x01\x00\x00"
     assert [x["id"] for x in fonts.list()] == [name]
+
+
+def test_font_name_matches_layout(tmp_path):
+    fonts = FontStore(tmp_path)
+    name = fonts.add("My  Font\t 1.woff2", (ROOT / "views/dashboard/canvas/fonts/sc-latin.woff2").read_bytes())
+    layout, _ = normalize_layout({"theme": {"font": name}})
+    assert fonts.path(layout["theme"]["font"])
+
+
+def test_replaced_image_is_kept_for_a_day(tmp_path):
+    assets = AssetStore(tmp_path)
+    name = assets.add(png())
+    os.utime(assets.path(name), (1, 1))  # 很久以前上传的
+    assets.touch({name, "不存在"})
+    assets.prune(set())
+    assert assets.path(name)
+    os.utime(assets.path(name), (1, 1))
+    assets.prune(set())
+    assert not assets.path(name)
 
 
 def test_uploads_are_checked(tmp_path):

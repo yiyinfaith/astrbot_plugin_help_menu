@@ -2,7 +2,7 @@
 
 import { arrange, createCanvas, useFont } from "./canvas/canvas.js";
 import { bridge } from "./bridge.js";
-import { createSorter, glide, landCard, liftCard, positions, settle } from "./sorting.js";
+import { createSorter, landCard, liftCard, settle } from "./sorting.js";
 import { MISC, hidePluginSection, moveCommand, moveSection, setColumnsOf, state, updateSection } from "./store.js";
 import { button, h, icon, toast } from "./ui.js";
 
@@ -87,7 +87,9 @@ async function loadFont() {
 }
 
 function render() {
-  if (drag?.active) return;
+  // 拖动和松手的动画期间不重建画布，结束后再补
+  const hold = landing || (drag?.active && drag);
+  if (hold) return void (hold.redraw = true);
   hideTools();
   const result = createCanvas(
     {
@@ -106,24 +108,18 @@ function render() {
     card.classList.add("empty");
     card.append(h("p", { class: "hm-empty" }, "把指令拖到这里。没有指令的板块不会出现在图上"));
   }
-  const before = landing && root ? positions(root) : null;
   root?.remove();
   root = result.root;
   shadow.append(root);
   relayout();
-  if (before) {
-    cardOf(landing.id)?.classList.add("dragging");
-    glide(root, before, scale, landing.id); // 接着播完让位动画
-  }
   loadAssets();
   loadFont();
   handlers.onRender?.(result.resolved);
 }
 
-const cardOf = (id) => root.hmCards.find((card) => card.dataset.id === id);
-
 function relayout() {
-  if (drag?.active) return (drag.stale = true);
+  const hold = landing || (drag?.active && drag);
+  if (hold) return void (hold.stale = true);
   settle(root);
   arrange(root);
   const columnsOf = new Map();
@@ -153,11 +149,14 @@ export function zoomBy(step) {
 }
 
 export function revealSection(id) {
-  const card = root?.querySelector(`[data-id="${CSS.escape(id)}"]`);
-  if (!card) return;
-  card.scrollIntoView({ block: "center", behavior: "smooth" });
-  card.classList.add("flash");
-  setTimeout(() => card.classList.remove("flash"), 1200);
+  // 刚改过排版时画布要到下一帧才重建，排在它后面
+  requestAnimationFrame(() => {
+    const card = root.querySelector(`[data-id="${CSS.escape(id)}"]`);
+    if (!card) return;
+    card.scrollIntoView({ block: "center", behavior: "smooth" });
+    card.classList.add("flash");
+    setTimeout(() => card.classList.remove("flash"), 1200);
+  });
 }
 
 // ---------- 悬停工具 ----------
@@ -230,8 +229,13 @@ function onClick(event) {
 
 function onPointerDown(event) {
   if (event.button !== 0) return;
-  const item = event.target.closest(".hm-item");
-  const card = event.target.closest(".hm-card");
+  let { target } = event;
+  if (landing) {
+    endLanding(); // 画布可能刚重建，重新找指针下面的元素
+    target = shadow.elementFromPoint(event.clientX, event.clientY) || target;
+  }
+  const item = target.closest(".hm-item");
+  const card = target.closest(".hm-card");
   if (item) startDrag(event, { kind: "command", id: item.dataset.ref, node: item, label: item.querySelector(".hm-name").textContent });
   else if (card) startDrag(event, { kind: "section", id: card.dataset.id, node: card, label: card.querySelector("h2").textContent });
 }
@@ -406,26 +410,34 @@ function finish(commit) {
     for (const card of root.querySelectorAll(".hm-card.drop")) card.classList.remove("drop");
     if (commit && done.target) moveCommand(done.id, done.target.section, done.target.before);
   }
-  if (done.stale) relayout();
+  if (landing) Object.assign(landing, { redraw: landing.redraw || done.redraw, stale: done.stale });
+  else refresh(done);
+}
+
+/** 补上拖动期间推迟的重画。 */
+function refresh({ redraw, stale }) {
+  if (redraw) render();
+  else if (stale) relayout();
 }
 
 function dropSection({ id, node, lift, sorter }, commit) {
-  root.classList.remove("sorting");
   const moved = commit && sorter.result();
   if (!moved) {
     sorter.restore();
     stage.style.height = `${root.offsetHeight * scale}px`;
   }
-  landing = { id, lift };
+  landing = { node, lift };
   landing.animation = landCard(lift, rectOf(node), scale, endLanding);
   if (moved) moveSection(id, moved.order, moved.column);
 }
 
 function endLanding() {
   if (!landing) return;
-  const { id, lift, animation } = landing;
+  const done = landing;
   landing = null;
-  animation.onfinish = null;
-  lift.remove();
-  cardOf(id)?.classList.remove("dragging");
+  done.animation.onfinish = null;
+  done.lift.remove();
+  done.node.classList.remove("dragging");
+  root.classList.remove("sorting");
+  refresh(done);
 }

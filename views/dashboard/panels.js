@@ -254,10 +254,17 @@ export function sectionsPanel() {
     const { sections } = current();
     const order = sections.map((section) => section.id);
     const move = (index, step) => {
+      const { id, full } = sections[index];
+      const column = state.columnsOf.get(id) ?? null;
+      // 越过别的栏的板块时画面没有变化，所以一直移到越过同一栏或跨栏的板块为止
+      const passes = (item) => full || item.full || state.columnsOf.get(item.id) === column;
+      let target = index + step;
+      while (sections[target] && !passes(sections[target])) target += step;
+      if (!sections[target]) return toast(`「${sections[index].title}」已经在这一栏的最${step < 0 ? "上" : "下"}面`);
       const next = [...order];
-      const [id] = next.splice(index, 1);
-      next.splice(index + step, 0, id);
-      moveSection(id, next, state.columnsOf.get(id) ?? null);
+      next.splice(index, 1);
+      next.splice(target, 0, id);
+      moveSection(id, next, column);
       revealSection(id);
     };
     list.replaceChildren(

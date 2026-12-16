@@ -2,25 +2,21 @@
 
 from __future__ import annotations
 
-import base64
 import re
-from io import BytesIO
-from pathlib import Path
 from typing import Any
 
 from astrbot.core.star.filter.command import CommandFilter
 from astrbot.core.star.filter.command_group import CommandGroupFilter
 from astrbot.core.star.filter.permission import PermissionType, PermissionTypeFilter
 from astrbot.core.star.star_handler import star_handlers_registry
-from PIL import Image
 
+from .logos import logo_key
 from .schema import clean_text
 
 SELF_NAME = "astrbot_plugin_help_menu"
 _BUILTIN_TITLES = {"builtin_commands": "内置指令"}
 _DOC_SECTION = re.compile(r"^\s*(?:Args|Returns?|Yields?|Raises|Examples?|参数|返回值?)\s*[:：]", re.I)
 _CJK_GAP = re.compile(r"(?<=[　-鿿＀-￯]) (?=[　-鿿＀-￯])")
-_logo_cache: dict[tuple[str, int, int], str] = {}
 
 
 def clean_description(text: Any) -> str:
@@ -42,27 +38,6 @@ def plugin_title(name: str, display_name: str | None) -> str:
     if name in _BUILTIN_TITLES:
         return _BUILTIN_TITLES[name]
     return clean_text(re.sub(r"^astrbot[_-]plugin[_-]", "", name, flags=re.I), 60) or name
-
-
-def _logo(star: Any) -> str:
-    """插件图标的小图（data URL），图标样式选「插件图标」时用。"""
-    path = getattr(star, "logo_path", None)
-    if not path:
-        return ""
-    try:
-        file = Path(path)
-        stat = file.stat()
-        key = (str(file), stat.st_mtime_ns, stat.st_size)
-        if key not in _logo_cache:
-            with Image.open(file) as image:
-                image = image.convert("RGBA")
-            image.thumbnail((96, 96), Image.Resampling.LANCZOS)
-            output = BytesIO()
-            image.save(output, "WEBP", quality=85)
-            _logo_cache[key] = "data:image/webp;base64," + base64.b64encode(output.getvalue()).decode()
-        return _logo_cache[key]
-    except Exception:
-        return ""
 
 
 def _command_filter(handler: Any) -> CommandFilter | CommandGroupFilter | None:
@@ -138,7 +113,7 @@ def scan(context: Any, logger: Any) -> dict[str, Any]:
         {
             "name": stars[module_path].name,
             "title": plugin_title(stars[module_path].name, stars[module_path].display_name),
-            "logo": _logo(stars[module_path]),
+            "logo": logo_key(getattr(stars[module_path], "logo_path", None)),
             "commands": items,
         }
         for module_path, items in commands.items()

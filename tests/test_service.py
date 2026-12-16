@@ -209,6 +209,44 @@ async def test_failure_is_not_retried_at_once(menu, monkeypatch):
     assert (await menu.image()).exists()
 
 
+async def test_failure_is_retried_in_background(menu, monkeypatch):
+    monkeypatch.setattr(service, "RETRY_AFTER", 0.02)
+    menu.renderer.error = RuntimeError("服务还没起来")
+    menu.start(host_ready=True)
+    await asyncio.sleep(0.5)
+    assert len(menu.renderer.calls) > 1
+    menu.renderer.error = None
+    await settle(menu)
+    assert menu.cached()
+    assert menu._retries == 0
+
+
+async def test_retries_are_limited(menu, monkeypatch):
+    monkeypatch.setattr(service, "RETRY_AFTER", 0.001)
+    monkeypatch.setattr(service, "QUIET_SECONDS", 0)
+    menu.renderer.error = RuntimeError("坏了")
+    menu.start(host_ready=True)
+    await settle(menu)
+    assert len(menu.renderer.calls) == 1 + service.MAX_RETRIES
+
+
+async def test_request_right_after_notice_does_not_lose_the_change(menu):
+    menu._ready = True
+    menu.changed()
+    waiter = asyncio.create_task(menu.image())  # 这时指令列表还是旧的
+    await asyncio.sleep(0)
+    menu.fake_scan["plugins"].pop()
+    await waiter
+    await settle(menu)
+    assert menu.cached()
+
+
+async def test_exported_file_is_not_an_image(menu):
+    menu.cache_dir.mkdir(exist_ok=True)
+    (menu.cache_dir / "help-menu-layout.json").write_text("{}")
+    assert menu.latest() is None
+
+
 async def test_close(menu):
     menu.renderer.hold = asyncio.Event()
     menu.start(host_ready=True)
@@ -216,7 +254,8 @@ async def test_close(menu):
     await menu.close()
     menu.changed()
     menu.host_started()
-    assert menu._timer is None
+    menu.save({"header": {"title": "关闭后保存"}})
+    assert menu._timer is None and not menu._running()
     with pytest.raises(RuntimeError):
         await menu.image()
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import re
 from io import BytesIO
 
@@ -13,6 +14,7 @@ from PIL import Image
 
 from astrbot_plugin_help_menu.core import renderer as module
 from astrbot_plugin_help_menu.core.fonts import FontEmbedder
+from astrbot_plugin_help_menu.core.logos import logo_key, with_logos
 from astrbot_plugin_help_menu.core.schema import default_layout
 from astrbot_plugin_help_menu.core.storage import AssetStore
 from conftest import logger, make_scan, picture
@@ -81,6 +83,34 @@ async def test_side_margins_are_trimmed(tmp_path):
     with Image.open(BytesIO(data)) as image:
         assert image.size == (1476, 400)
         assert image.getcolors() == [(1476 * 400, (255, 255, 255))]
+
+
+async def test_rounding_difference_is_not_trimmed(tmp_path):
+    data = picture("white", (1478, 10))
+    assert (await draw(tmp_path, Service(tmp_path, data)))[0] == data
+
+
+async def test_background_may_look_like_the_undrawn_color(tmp_path):
+    page = Image.new("RGB", (400, 400), module.UNDRAWN)
+    page.paste("white", (100, 100, 300, 300))
+    output = BytesIO()
+    page.save(output, "PNG")
+    assert (await draw(tmp_path, Service(tmp_path, output.getvalue())))[1] == "png"
+
+
+def test_logo_follows_content(tmp_path):
+    path = tmp_path / "logo.png"
+    path.write_bytes(picture("red", (300, 300)))
+    key = logo_key(path)
+    os.utime(path, (1, 1))
+    assert logo_key(str(path)) == key  # 重新安装但图标没变，不用重画
+    (plugin,) = with_logos({"plugins": [{"name": "a", "logo": key}]})["plugins"]
+    assert plugin["logo"].startswith("data:image/webp;base64,")
+    path.write_bytes(picture("blue"))
+    assert logo_key(path) != key
+    assert logo_key(None) == logo_key(tmp_path / "没有.png") == ""
+    path.write_bytes(b"not an image")
+    assert with_logos({"plugins": [{"logo": logo_key(path)}]})["plugins"][0]["logo"] == ""
 
 
 @pytest.mark.parametrize("result", [b"<html>", picture(module.UNDRAWN), RuntimeError("HTTP 502")])
