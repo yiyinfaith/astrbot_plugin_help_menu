@@ -78,19 +78,27 @@ async function save() {
       const result = await bridge.apiPost("layout/save", { layout: state.layout });
       // 保存期间又改了东西时不覆盖，继续保持「未保存」
       if (JSON.stringify(state.layout) === sent) load(result.layout, { keepHistory: true });
-      if (result.warnings.length) toast(`已保存。${result.warnings.join("；")}`);
+      toast(["已保存，正在更新帮助图……", ...result.warnings].join("。"));
     } catch (error) {
       toast(`保存失败：${error.message}`, "error");
       return false;
     }
-    try {
-      const image = await bridge.apiPost("image/render", {});
-      toast(`已保存，帮助图已更新（${image.width}×${image.height}，${megabytes(image.size)}）`);
-    } catch (error) {
-      toast(`排版已保存，但帮助图没能生成：${error.message}`, "error");
-    }
+    waitImage();
     return true;
   });
+}
+
+let waiting = 0;
+/** 后端保存后已经开始出图，这里只是等结果；期间又保存了就以最后一次为准。 */
+async function waitImage() {
+  waiting += 1;
+  const turn = waiting;
+  try {
+    const image = await bridge.apiPost("image/render", {});
+    if (turn === waiting) toast(`帮助图已更新（${image.width}×${image.height}，${megabytes(image.size)}）`);
+  } catch (error) {
+    if (turn === waiting) toast(`排版已保存，但帮助图没能生成：${error.message}`, "error");
+  }
 }
 
 async function askReset() {

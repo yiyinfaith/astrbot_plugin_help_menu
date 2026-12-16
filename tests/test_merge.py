@@ -9,7 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from astrbot_plugin_help_menu.core.merger import text_menu, visible_commands
+from astrbot_plugin_help_menu.core.merger import compact, text_menu
+from astrbot_plugin_help_menu.core.renderer import page_width
 from astrbot_plugin_help_menu.core.schema import normalize_layout
 from conftest import ROOT, command, make_scan, plugin
 
@@ -30,7 +31,27 @@ pytestmark = pytest.mark.skipif(NODE is None, reason="没有 Node")
 
 
 def resolve(scan, **layout):
-    data = {"scan": scan, "layout": normalize_layout({"sections": [], **layout})[0]}
+    """完整数据和精简后的数据画出来必须一样。"""
+    full = normalize_layout({"sections": [], **layout})[0]
+    result = run_resolve({"scan": scan, "layout": full})
+    slim_scan, slim_layout = compact(scan, full)
+    slim = run_resolve({"scan": slim_scan, "layout": slim_layout})
+    assert looks(slim) == looks(result)
+    assert page_width(slim_layout, slim["stats"]["commands"]) == result["width"]
+    return result
+
+
+def looks(result):
+    """只比较会画出来的部分。"""
+    for section in result["sections"]:
+        section.pop("logo")
+        for item in section["items"]:
+            for key in ("original", "edited"):
+                item.pop(key, None)
+    return result
+
+
+def run_resolve(data):
     url = (ROOT / "views/dashboard/canvas/resolve.js").as_uri()
     script = (
         f"import({json.dumps(url)}).then(m => {{ const r = m.resolve(JSON.parse(require('fs').readFileSync(0, 'utf8')));"
@@ -38,10 +59,7 @@ def resolve(scan, **layout):
     )
     done = subprocess.run([NODE, "-e", script], input=json.dumps(data).encode(), capture_output=True, check=False)
     assert done.returncode == 0, done.stderr.decode()
-    result = json.loads(done.stdout)
-    drawn = sorted(item["name"] for section in result["sections"] for item in section["items"])
-    assert drawn == sorted(x["name"] for _, items in visible_commands(scan, data["layout"]) for x in items)
-    return result
+    return json.loads(done.stdout)
 
 
 def names(result):
@@ -98,6 +116,19 @@ def test_hide_and_override():
     assert result["sections"][0]["items"][0]["desc"] == "新说明"
     text = text_menu(make_scan(), normalize_layout(layout)[0])
     assert "查天气" in text and "官网" in text and "点歌" not in text and "隐藏的" not in text
+
+
+def test_custom_command_under_hidden_plugin():
+    layout = {"hidden_plugins": ["music"], "custom_commands": [{"id": "1", "name": "歌单", "section": "plugin:music"}]}
+    result = resolve(make_scan(), **layout)
+    assert {x["title"]: len(x["items"]) for x in result["sections"]} == {"天气": 2, "点歌": 1}
+
+
+@pytest.mark.parametrize("count", [1, 24, 25, 130, 131, 260, 261, 400, 401])
+def test_auto_width(count):
+    scan = {"plugins": [plugin("a", "甲", *(command(f"a/{x}", f"指令{x}") for x in range(count)))]}
+    resolve(scan, theme={"gap": 30})
+    resolve(scan, theme={"columns": 3, "width": 1500})
 
 
 def test_empty():

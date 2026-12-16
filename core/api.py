@@ -1,11 +1,10 @@
-"""编辑器页面用的接口。AstrBot 面板和独立页面共用同一组处理函数。"""
+"""编辑器页面用的接口。"""
 
 from __future__ import annotations
 
 import asyncio
 import base64
 import json
-import mimetypes
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -93,20 +92,17 @@ class Api:
 
     async def save(self, call: Call) -> dict[str, Any]:
         body = call.json if isinstance(call.json, dict) else {}
+        # 保存后立即在后台出图，页面关了也会画完；页面接着调 image/render 等结果
         warnings = self._menu.save(body.get("layout"))
-        # 页面会接着调 image/render；万一页面关了，后台也会把图画好
-        self._menu.schedule(1.5)
         return {"layout": self._menu.layout, "warnings": warnings}
 
-    async def render(self, call: Call) -> dict[str, Any]:
-        force = isinstance(call.json, dict) and call.json.get("force") is True
-        return image_info(await self._menu.image(force=force))
+    async def render(self, _: Call) -> dict[str, Any]:
+        return image_info(await self._menu.image())
 
     async def current(self, _: Call) -> dict[str, Any]:
-        path = await self._menu.image()
-        content = base64.b64encode(await asyncio.to_thread(path.read_bytes)).decode()
-        mime = mimetypes.guess_type(path.name)[0] or "image/webp"
-        return {"url": f"data:{mime};base64,{content}", **image_info(path)}
+        path, content = await self._menu.read()
+        mime = "image/png" if path.suffix == ".png" else "image/jpeg"
+        return {"url": f"data:{mime};base64,{base64.b64encode(content).decode()}", **image_info(path)}
 
     # ---------- 导入导出 ----------
 
@@ -150,7 +146,7 @@ class Api:
     async def remove_font(self, call: Call) -> dict[str, Any]:
         name = call.json.get("id") if isinstance(call.json, dict) else None
         if not self._menu.fonts.remove(name):
-            raise ApiError("这个字体不能删除")
+            raise ApiError("字体不存在", 404)
         return {"fonts": self._menu.fonts.list()}
 
 

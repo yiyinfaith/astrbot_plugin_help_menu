@@ -1,56 +1,113 @@
-"""真的打开浏览器出图；没有可用的浏览器时跳过。"""
+"""交给文转图服务的内容，以及对返回图片的检查。"""
 
 from __future__ import annotations
 
+import base64
+import json
+import re
 from io import BytesIO
 
 import pytest
+from fontTools.ttLib import TTFont
 from PIL import Image
 
 from astrbot_plugin_help_menu.core import renderer as module
+from astrbot_plugin_help_menu.core.fonts import FontEmbedder
 from astrbot_plugin_help_menu.core.schema import default_layout
 from astrbot_plugin_help_menu.core.storage import AssetStore
-from conftest import command, logger, plugin
+from conftest import logger, make_scan, picture
 
 
-def payload(count: int) -> dict:
-    commands = [command(f"a/{x}", f"指令{x}", desc="这是一段说明文字") for x in range(count)]
+class Service:
+    """假的文转图服务。"""
+
+    def __init__(self, tmp_path, *results) -> None:
+        self.path, self.results, self.requests = tmp_path / "t2i.img", list(results), []
+
+    async def __call__(self, template, data, return_url, options):
+        assert not return_url
+        self.requests.append({"html": data["html"], **options})
+        result = self.results.pop(0)
+        if isinstance(result, Exception):
+            raise result
+        self.path.write_bytes(result)
+        return str(self.path)
+
+
+def draw(tmp_path, service, total=10, **output):
     layout = default_layout()
-    layout["theme"]["background_color"] = "#ffffff"
-    return {"scan": {"plugins": [plugin("a", "演示", *commands)]}, "layout": layout, "assets": [], "prefix": "/", "version": ""}
+    layout["header"]["title"] = "</script><b>菜单</b>"
+    payload = {"scan": make_scan(), "layout": layout, "assets": [], "prefix": "/", "version": ""}
+    output = {"format": "auto", "clarity": "auto", "quality": 88, **output}
+    return module.Renderer(AssetStore(tmp_path), logger, service).render(payload, output, None, total)
 
 
-async def draw(tmp_path, count, **output):
-    renderer = module.Renderer(AssetStore(tmp_path), logger, None, engine="browser", auto_install=False)
-    try:
-        data, suffix = await renderer.render(payload(count), {"format": "auto", "scale": 2, "quality": 90, **output}, None)
-    except module.RenderError as exc:
-        pytest.skip(f"没有可用的浏览器：{exc}")
-    finally:
-        await renderer.close()
-    image = Image.open(BytesIO(data))
-    return image.convert("RGB"), suffix
+async def test_request(tmp_path):
+    service = Service(tmp_path, picture("white"))
+    data, suffix = await draw(tmp_path, service)
+    assert suffix == "png" and data == picture("white")
+    assert not service.path.exists()  # 宿主下载的临时文件用完就删
+    (request,) = service.requests
+    assert (request["type"], request["quality"], request["device_scale_factor_level"]) == ("png", None, "ultra")
+    assert request["viewport_width"] == 820
+    html = request["html"]
+    assert "</script><b>" not in html
+    assert not re.search(r"^\s*(import|export) ", html, re.MULTILINE)
+    assert "http://" not in re.sub(r"http://www\.w3\.org/\S+", "", html)  # 不依赖外部资源
 
 
-@pytest.mark.parametrize("scale", [1, 1.5, 2])
-async def test_long_image_has_no_blank_strip(tmp_path, scale):
-    image, _ = await draw(tmp_path, 300, scale=scale)
-    assert image.height > module.STRIP_HEIGHT * scale
-    edge = image.crop((0, 0, 1, image.height))
-    assert min(low for low, _ in edge.getextrema()) > 200  # 左边缘从头到尾都是浅色背景，没有黑块
-
-
-async def test_huge_image_is_limited(tmp_path, monkeypatch):
-    monkeypatch.setattr(module, "MAX_PIXELS", 3_000_000)
-    image, suffix = await draw(tmp_path, 120)
-    assert 2_000_000 < image.width * image.height <= 3_000_000
-    assert suffix == "png"
-    monkeypatch.setattr(module, "AUTO_PNG_PIXELS", 1_000_000)
-    _, suffix = await draw(tmp_path, 120)
+async def test_many_commands_use_smaller_output(tmp_path):
+    service = Service(tmp_path, picture("white", kind="JPEG"))
+    _, suffix = await draw(tmp_path, service, total=400)
     assert suffix == "jpg"
+    (request,) = service.requests
+    assert (request["type"], request["quality"], request["device_scale_factor_level"]) == ("jpeg", 88, "high")
+    assert request["viewport_width"] == 1960
 
 
-def test_fit_scale():
-    assert module.fit_scale(1200, 2000, 2) == 2
-    assert module.fit_scale(2340, 6173, 2) == 1.45
-    assert module.fit_scale(1200, 20000, 2) == 0.8
+async def test_oversized_image_steps_down(tmp_path, monkeypatch):
+    monkeypatch.setattr(module, "MAX_SIDE", 100)
+    service = Service(tmp_path, picture("white", (10, 300)), picture("white", (10, 200)), picture("white", (10, 150)))
+    await draw(tmp_path, service)
+    assert [x["device_scale_factor_level"] for x in service.requests] == ["ultra", "high", "normal"]
+
+
+async def test_side_margins_are_trimmed(tmp_path):
+    page = Image.new("RGB", (2304, 400), "red")  # 画布 820×1.8=1476，页面却有 1280×1.8
+    page.paste("white", (414, 0, 414 + 1476, 400))
+    output = BytesIO()
+    page.save(output, "PNG")
+    data, _ = await draw(tmp_path, Service(tmp_path, output.getvalue()))
+    with Image.open(BytesIO(data)) as image:
+        assert image.size == (1476, 400)
+        assert image.getcolors() == [(1476 * 400, (255, 255, 255))]
+
+
+@pytest.mark.parametrize("result", [b"<html>", picture(module.UNDRAWN), RuntimeError("HTTP 502")])
+async def test_bad_results(tmp_path, result):
+    with pytest.raises(module.RenderError):
+        await draw(tmp_path, Service(tmp_path, result))
+
+
+def test_fonts_are_cut_to_used_characters(tmp_path):
+    embedder = FontEmbedder()
+    fonts, problem = embedder.embed("天气 Weather 龘 😀", None)
+    assert not problem
+    assert {x["family"] for x in fonts} >= {"HM Sans", "HM Emoji"}
+    assert sum(len(x["data"]) for x in fonts) < 100_000
+    codes = set()
+    for item in fonts:
+        codes |= set(TTFont(BytesIO(base64.b64decode(item["data"]))).getBestCmap())
+    assert codes >= set(map(ord, "天气Weather龘😀"))
+    assert ord("雨") not in codes
+    assert embedder.embed("天气 Weather 龘 😀", None)[0] == fonts
+
+    broken = tmp_path / "坏.ttf"
+    broken.write_bytes(b"not a font")
+    again, problem = embedder.embed("天气 Weather 龘 😀", broken)
+    assert problem and again == fonts
+
+
+def test_payload_is_json_safe():
+    assert json.loads(module.script_json({"a": "</script>\u2028"})) == {"a": "</script>\u2028"}
+    assert "<" not in module.script_json("</script>")

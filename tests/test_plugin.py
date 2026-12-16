@@ -101,13 +101,9 @@ def test_scan_follows_plugin_and_command_state():
 
 
 class FakeEvent:
-    def __init__(self, admin: bool = False) -> None:
-        self.admin = admin
+    def __init__(self) -> None:
         self.extra: dict = {}
         self.sent: list = []
-
-    def is_admin(self):
-        return self.admin
 
     def get_extra(self, key):
         return self.extra.get(key)
@@ -131,14 +127,15 @@ class FakeEvent:
 def make(tmp_path, monkeypatch):
     monkeypatch.setattr(main.StarTools, "get_data_dir", lambda name: tmp_path)
 
-    def build(**config):
+    def build(platforms=()):
         routes = {}
         context = SimpleNamespace(
             get_all_stars=lambda: [star()],
             get_config=lambda: {"wake_prefix": ["/", "#"]},
+            platform_manager=SimpleNamespace(platform_insts=list(platforms)),
             register_web_api=lambda path, view, methods, desc: routes.__setitem__((methods[0], path), view),
         )
-        plugin = main.HelpMenuPlugin(context, config)
+        plugin = main.HelpMenuPlugin(context, {})
         plugin.routes = routes
         plugin.menu.renderer = FakeRenderer()
         return plugin
@@ -146,31 +143,42 @@ def make(tmp_path, monkeypatch):
     return build
 
 
-async def replies(plugin, event, *args):
-    return [x.chain[0] async for x in plugin.help_menu(event, *args)]
+async def replies(handler):
+    return [x.chain[0] async for x in handler(FakeEvent())]
 
 
 async def test_command(make):
     plugin = make()
-    (image,) = await replies(plugin, FakeEvent())
+    (image,) = await replies(plugin.help_menu)
     assert type(image).__name__ == "Image"
-    await replies(plugin, FakeEvent(), "别的字")
+    await replies(plugin.help_menu)
     assert len(plugin.menu.renderer.calls) == 1
-
-    (denied,) = await replies(plugin, FakeEvent(), "refresh")
-    assert "管理员" in denied.text
-    assert len(plugin.menu.renderer.calls) == 1
-    (image,) = await replies(plugin, FakeEvent(admin=True), "Refresh")
+    assert plugin.menu.renderer.calls[0]["prefix"] == "/ #"
+    (image,) = await replies(plugin.refresh_menu)
     assert type(image).__name__ == "Image"
     assert len(plugin.menu.renderer.calls) == 2
-    assert plugin.menu.renderer.calls[0]["prefix"] == "/ #"
 
 
-async def test_command_falls_back_to_text(make):
+def test_refresh_is_for_admins():
+    handlers = {x.handler_name: x for x in star_handlers_registry if x.handler_module_path == main.__name__}
+    assert scanner._is_admin(handlers["refresh_menu"])
+    assert not scanner._is_admin(handlers["help_menu"])
+
+
+async def test_command_falls_back(make):
     plugin = make()
     plugin.menu.renderer.error = RuntimeError("坏了")
-    (text,) = await replies(plugin, FakeEvent())
+    (text,) = await replies(plugin.help_menu)
     assert "签到" in text.text and "重置" not in text.text
+    (text,) = await replies(plugin.refresh_menu)
+    assert "刷新失败" in text.text
+
+    plugin.menu.renderer.error = None
+    await plugin.menu.image(force=True)
+    plugin.menu.renderer.error = RuntimeError("坏了")
+    plugin.menu.store.save({"header": {"title": "x"}})
+    (image,) = await replies(plugin.help_menu)
+    assert type(image).__name__ == "Image"  # 先用上一张
 
 
 async def test_tool(make):
@@ -184,20 +192,18 @@ async def test_tool(make):
     assert len(event.sent) == 1
 
     plugin.menu.renderer.error = RuntimeError("坏了")
-    plugin.menu.save({"header": {"title": "x"}})
+    plugin.menu.store.save({"header": {"title": "x"}})
     failed = FakeEvent()
     assert "签到" in await plugin.send_help_menu(failed)
     assert failed.sent == []
 
 
-async def test_tool_switch(make):
-    removed = []
-    request = SimpleNamespace(func_tool=SimpleNamespace(remove_tool=removed.append))
-    await make().hide_disabled_tool(FakeEvent(), request)
-    assert removed == []
-    await make(enable_llm_tool=False).hide_disabled_tool(FakeEvent(), request)
-    assert removed == [main.TOOL_NAME]
-    await make(enable_llm_tool=False).hide_disabled_tool(FakeEvent(), SimpleNamespace(func_tool=None))
+@pytest.mark.parametrize("platforms", [[], ["webchat"]])
+async def test_initialize_knows_if_host_is_starting(make, platforms):
+    plugin = make(platforms)
+    await plugin.initialize()
+    assert bool(plugin.menu._timer) is bool(platforms)
+    await plugin.terminate()
 
 
 def test_routes_are_registered(make):

@@ -166,26 +166,31 @@ def _font_title(data: bytes) -> str | None:
     return family if not style or style.lower() in ("regular", "normal") else f"{family} {style}"
 
 
+def _unpack_woff2(data: bytes) -> bytes:
+    """转成普通 TTF/OTF。出图时要裁剪字体，每次都解开几万个字的 WOFF2 会很慢，上传时转一次就好。"""
+    from fontTools.ttLib import TTFont
+
+    output = BytesIO()
+    with TTFont(BytesIO(data)) as font:
+        font.flavor = None
+        font.save(output)
+    return output.getvalue()
+
+
 class FontStore:
-    """用户上传的字体放在数据目录的 fonts/，也可以另外指定一个只读的目录。"""
+    """用户上传的字体，放在数据目录的 fonts/。"""
 
-    def __init__(self, data_dir: Path, extra_dir: str = "") -> None:
+    def __init__(self, data_dir: Path) -> None:
         self.dir = data_dir / "fonts"
-        self.extra = Path(extra_dir.strip()).expanduser() if extra_dir.strip() else None
         self._titles: dict[tuple[str, int, int], str] = {}
-
-    def _dirs(self) -> list[Path]:
-        return [x for x in (self.dir, self.extra) if x and x.is_dir()]
 
     def path(self, name: Any) -> Path | None:
         if not name or not isinstance(name, str) or any(x in name for x in "/\\:") or name.startswith("."):
             return None
         if Path(name).suffix.lower() not in FONT_TYPES:
             return None
-        for folder in self._dirs():
-            if (folder / name).is_file():
-                return folder / name
-        return None
+        path = self.dir / name
+        return path if path.is_file() else None
 
     def _title(self, path: Path) -> str:
         stat = path.stat()
@@ -195,17 +200,10 @@ class FontStore:
         return self._titles[key]
 
     def list(self) -> list[dict[str, Any]]:
-        result: dict[str, dict[str, Any]] = {}
-        for folder in self._dirs():
-            for path in sorted(folder.iterdir()):
-                if path.name not in result and path.is_file() and self.path(path.name) == path:
-                    result[path.name] = {
-                        "id": path.name,
-                        "title": self._title(path),
-                        "size": path.stat().st_size,
-                        "removable": folder == self.dir,
-                    }
-        return list(result.values())
+        if not self.dir.is_dir():
+            return []
+        paths = [path for path in sorted(self.dir.iterdir()) if self.path(path.name)]
+        return [{"id": path.name, "title": self._title(path), "size": path.stat().st_size} for path in paths]
 
     def add(self, filename: Any, data: bytes) -> str:
         if len(data) > MAX_FONT_BYTES:
@@ -218,6 +216,12 @@ class FontStore:
             raise StorageError("只支持 TTF、OTF、WOFF 和 WOFF2 字体文件")
         if _font_title(data) is None:
             raise StorageError("字体文件无法识别或已损坏")
+        if suffix == ".woff2":
+            try:
+                data = _unpack_woff2(data)
+            except Exception as exc:
+                raise StorageError("字体文件无法识别或已损坏") from exc
+            suffix = ".otf" if data[:4] == b"OTTO" else ".ttf"
         stem = re.sub(r"[^\w\-. ()（）]", "_", base.stem).strip(" .")[:60] or "font"
         name = f"{stem}{suffix}"
         if (self.dir / name).exists() and (self.dir / name).read_bytes() != data:
@@ -228,7 +232,7 @@ class FontStore:
 
     def remove(self, name: Any) -> bool:
         path = self.path(name)
-        if not path or path.parent != self.dir:
+        if not path:
             return False
         path.unlink()
         return True

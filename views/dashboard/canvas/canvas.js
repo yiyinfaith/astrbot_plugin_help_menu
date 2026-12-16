@@ -1,5 +1,6 @@
 // 帮助图画布：按合并后的板块生成 DOM 并做分栏排布。只用 textContent 写入文字，不拼接 HTML。
 
+import { headerArt } from "./art.js";
 import { ICONS } from "./icons.js";
 import { resolve } from "./resolve.js";
 
@@ -117,9 +118,18 @@ const BADGES = {
   version: (ctx) => (ctx.version ? [ctx.version, "AstrBot"] : null),
 };
 
+/** 浅色返回 true，用来决定横幅上的字用深色还是白色。 */
+function isLight(hex) {
+  const [r, g, b] = [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16));
+  return r * 0.299 + g * 0.587 + b * 0.114 > 165;
+}
+
 function headerNode(header, ctx, assets) {
   if (!header.show) return null;
+  const { theme } = ctx.layout;
   const node = el("header", `hm-header ${header.align}`);
+  const tone = header.color_from || theme.primary_color;
+  if (tone) node.style.setProperty("--h-text", isLight(tone) ? "#2b2420" : "#ffffff");
   if (header.color_from) node.style.setProperty("--h1", header.color_from);
   if (header.color_to) node.style.setProperty("--h2", header.color_to);
   if (header.text_color) node.style.setProperty("--h-text", header.text_color);
@@ -131,7 +141,7 @@ function headerNode(header, ctx, assets) {
     mask.style.opacity = header.mask / 100;
     node.classList.add("has-image");
     node.append(picture, mask);
-  } else node.append(el("div", "hm-header-art"));
+  } else node.append(el("div", "hm-header-art", headerArt(theme.preset)));
   const copy = el("div", "hm-header-copy");
   if (header.title) {
     const title = el("h1");
@@ -152,6 +162,7 @@ function headerNode(header, ctx, assets) {
   }
   main.append(copy);
   node.append(main);
+  // 统计放在文字下面，右侧留给插画
   const badges = header.badges.map((key) => BADGES[key]?.(ctx)).filter(Boolean);
   if (badges.length) {
     const row = el("div", "hm-badges");
@@ -162,7 +173,7 @@ function headerNode(header, ctx, assets) {
       text.textContent = label;
       row.append(el("div", "hm-badge", strong, text));
     }
-    node.append(row);
+    copy.append(row);
   }
   return node;
 }
@@ -227,6 +238,8 @@ export function createCanvas(payload, options = {}) {
   if (theme.separators) root.classList.add("separators");
   const vars = {
     "--w": `${resolved.width}px`,
+    // 画布越宽横幅越高、标题越大，比例才协调
+    "--hs": Math.max(1, Math.min(1.7, resolved.width / 1240)).toFixed(3),
     "--cols": resolved.columns,
     "--gap": `${theme.gap}px`,
     "--radius": `${theme.radius}px`,

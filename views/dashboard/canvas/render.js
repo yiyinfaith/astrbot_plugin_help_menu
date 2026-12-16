@@ -1,33 +1,25 @@
-// 后端出图入口：读取 window.HELP_MENU，画好后把尺寸写到 window.HELP_MENU_READY
+// 成图入口：在文转图服务的浏览器里运行，同步画完整张图。数据在 window.HELP_MENU
 
-import { arrange, createCanvas, useFont } from "./canvas.js";
+import { arrange, createCanvas } from "./canvas.js";
 
-async function settle() {
-  // 读取布局会触发字体切片开始下载，等它们全部就绪再量高度
-  document.body.getBoundingClientRect();
-  await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
-  await document.fonts.ready;
+/** 用二进制数据创建的字体会立即就绪，不用等待，量出来的高度就是准的。 */
+function addFonts(fonts) {
+  for (const { family, weight, range, data } of fonts) {
+    const bytes = Uint8Array.from(atob(data), (char) => char.charCodeAt(0));
+    const options = {};
+    if (weight) options.weight = weight;
+    if (range) options.unicodeRange = range;
+    document.fonts.add(new FontFace(family, bytes.buffer, options));
+  }
 }
 
-async function main() {
-  const payload = window.HELP_MENU;
-  let fontOk = true;
-  if (payload.fontUrl) fontOk = await useFont("custom", payload.fontUrl);
-  const { root, resolved } = createCanvas(payload);
-  document.body.append(root);
-  arrange(root);
-  await Promise.all([...root.querySelectorAll("img")].map((image) => image.decode().catch(() => {})));
-  await settle();
-  arrange(root);
-  await settle();
-  window.HELP_MENU_READY = {
-    width: root.offsetWidth,
-    height: root.offsetHeight,
-    stats: resolved.stats,
-    fontOk,
-  };
-}
-
-main().catch((error) => {
-  window.HELP_MENU_READY = { error: String(error?.stack || error) };
-});
+const payload = window.HELP_MENU;
+addFonts(payload.fonts);
+const { root } = createCanvas(payload);
+root.classList.add("page");
+document.body.append(root);
+arrange(root);
+// 个别浏览器里字体不会立即就绪，就绪后再排一次
+document.fonts.ready.then(() => arrange(root));
+// 画好了才换掉占位的底色，后端据此判断脚本有没有跑完
+document.documentElement.style.background = getComputedStyle(root).backgroundColor;

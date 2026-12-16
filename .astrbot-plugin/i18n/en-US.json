@@ -1,6 +1,6 @@
 {
   "metadata": {
-    "display_name": "AstrBot Command Help Menu",
+    "display_name": "Command Help Menu",
     "short_desc": "Collects every plugin command into one pre-rendered help image with a drag-and-drop editor.",
     "desc": "Collects the commands of every installed plugin into one help image, rendered ahead of time so it is sent instantly. Arrange cards by dragging in the web editor, hide, rewrite or add commands, change the theme, background and font, and export the layout as a single file to share."
   },

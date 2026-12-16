@@ -7,6 +7,7 @@
   --gap: 20px;
   --radius: 18px;
   --fs: 1;
+  --hs: 1;
   --card-alpha: 100%;
   --card: color-mix(in srgb, var(--card-solid) var(--card-alpha), transparent);
   position: relative;
@@ -25,6 +26,12 @@
   isolation: isolate;
   -webkit-font-smoothing: antialiased;
   text-size-adjust: none;
+}
+
+/* 成图页面：内容比浏览器窗口矮时把背景铺满，不露白边 */
+.hm.page {
+  min-height: 100vh;
+  margin: 0 auto;
 }
 
 .hm.custom-font {
@@ -51,16 +58,18 @@
 
 /* 极简晴空 */
 .hm[data-theme="sky"] {
-  --bg: #eff5fb;
-  --glow: linear-gradient(180deg, #dcebfa 0, #eff5fb 900px);
+  --bg: #eef5fc;
+  --glow: radial-gradient(rgba(64, 130, 190, 0.13) 1.2px, transparent 1.3px) 0 0 / 26px 26px,
+    linear-gradient(180deg, #d5e9fb 0, #eef5fc 820px);
   --card-solid: #ffffff;
-  --line: #e3ebf4;
-  --text: #16283b;
-  --muted: #5c7085;
-  --shadow: 0 1px 2px rgba(30, 70, 110, 0.05), 0 10px 28px rgba(30, 70, 110, 0.07);
+  --line: #dfe9f4;
+  --text: #14263a;
+  --muted: #5a6e84;
+  --shadow: 0 1px 2px rgba(30, 80, 130, 0.06), 0 12px 30px rgba(30, 80, 130, 0.09);
   --tint: 11%;
-  --h1: #2c7fb8;
-  --h2: #62b6e6;
+  --wash: 9%;
+  --h1: #2371c4;
+  --h2: #8ccdf3;
   --h-text: #ffffff;
   --c1: #2d86c4;
   --c2: #0f9488;
@@ -74,41 +83,47 @@
 
 /* 柔和暖纸 */
 .hm[data-theme="paper"] {
-  --bg: #f4ede1;
-  --glow: none;
-  --card-solid: #fffcf6;
-  --line: #e9dfcd;
-  --text: #3b2f25;
-  --muted: #80705e;
-  --shadow: 0 1px 0 rgba(90, 66, 36, 0.06), 0 8px 22px rgba(90, 66, 36, 0.06);
+  --bg: #f5ecdd;
+  --glow: repeating-linear-gradient(92deg, rgba(140, 100, 50, 0.035) 0 1px, transparent 1px 5px),
+    repeating-linear-gradient(1deg, rgba(140, 100, 50, 0.03) 0 1px, transparent 1px 7px),
+    linear-gradient(180deg, #f9e7cc 0, #f5ecdd 700px);
+  --card-solid: #fffbf3;
+  --line: #e8dac1;
+  --text: #3b2d20;
+  --muted: #806d58;
+  --shadow: 0 1px 0 rgba(110, 76, 36, 0.08), 0 10px 24px rgba(110, 76, 36, 0.09);
   --tint: 12%;
-  --h1: #e8d8bd;
-  --h2: #f2e7d3;
-  --h-text: #43321f;
-  --c1: #b4552d;
-  --c2: #6b7d35;
-  --c3: #36777b;
-  --c4: #a87316;
-  --c5: #a44a5c;
-  --c6: #4f6f9c;
+  --wash: 8%;
+  --h1: #fbe3bd;
+  --h2: #f6d3a2;
+  --h-text: #4a3018;
+  --c1: #b9532a;
+  --c2: #677a31;
+  --c3: #2f7478;
+  --c4: #a87014;
+  --c5: #a64558;
+  --c6: #48699a;
   --c7: #7c5a3c;
   --c8: #7a5688;
 }
 
 /* 暗夜磨砂 */
 .hm[data-theme="night"] {
-  --bg: #11161d;
-  --glow: radial-gradient(1100px 760px at 8% 0, rgba(44, 110, 140, 0.34), transparent 70%),
-    radial-gradient(900px 700px at 100% 260px, rgba(130, 84, 52, 0.2), transparent 70%);
-  --card-solid: #1b222b;
-  --line: rgba(255, 255, 255, 0.08);
-  --text: #e9eef3;
-  --muted: #98a5b3;
-  --shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 12px 30px rgba(0, 0, 0, 0.28);
+  --bg: #0e141d;
+  --glow: radial-gradient(1.2px 1.2px at 42px 30px, rgba(255, 255, 255, 0.35), transparent 100%) 0 0 / 190px 170px,
+    radial-gradient(1px 1px at 130px 120px, rgba(255, 255, 255, 0.28), transparent 100%) 0 0 / 230px 210px,
+    radial-gradient(1200px 820px at 4% 0, rgba(46, 150, 150, 0.28), transparent 70%),
+    radial-gradient(1100px 900px at 100% 12%, rgba(112, 84, 200, 0.26), transparent 70%);
+  --card-solid: #1a222e;
+  --line: rgba(160, 190, 230, 0.13);
+  --text: #eaf0f7;
+  --muted: #9caabb;
+  --shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 14px 32px rgba(0, 0, 0, 0.34);
   --tint: 18%;
-  --h1: #1d3a4a;
-  --h2: #274a52;
-  --h-text: #f3f7fa;
+  --wash: 13%;
+  --h1: #0d1a36;
+  --h2: #1f4a68;
+  --h-text: #f3f8fd;
   --c1: #62b8e8;
   --c2: #54cdb4;
   --c3: #f0a06a;
@@ -161,18 +176,24 @@
   position: relative;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 22px 32px;
-  min-height: 176px;
+  min-height: calc(208px * var(--hs));
   margin-bottom: calc(var(--gap) + 4px);
-  padding: 36px 40px;
-  border-radius: calc(var(--radius) + 6px);
-  background: linear-gradient(105deg, var(--h1), var(--h2));
+  padding: calc(34px * var(--hs)) calc(44px * var(--hs));
+  border-radius: calc(var(--radius) + 8px);
+  background: linear-gradient(100deg, var(--h1) 8%, var(--h2));
   color: var(--h-text);
   box-shadow: var(--shadow);
   overflow: hidden;
   isolation: isolate;
+}
+
+.hm-header::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22);
+  pointer-events: none;
 }
 
 .hm-header-art,
@@ -183,13 +204,15 @@
   z-index: -1;
 }
 
+.hm-header-art svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* 文字下面的插画淡出，标题再长也看得清 */
 .hm-header-art {
-  background:
-    radial-gradient(circle at 88% -30%, transparent 0 168px, currentColor 169px 170px, transparent 171px),
-    radial-gradient(circle at 88% -30%, transparent 0 238px, currentColor 239px 240px, transparent 241px),
-    radial-gradient(circle at 88% -30%, transparent 0 318px, currentColor 319px 320px, transparent 321px),
-    radial-gradient(circle at 88% -30%, transparent 0 408px, currentColor 409px 410px, transparent 411px);
-  opacity: 0.16;
+  mask-image: linear-gradient(90deg, rgba(0, 0, 0, 0.12) 0 26%, rgba(0, 0, 0, 0.4) 44%, #000 62%);
 }
 
 .hm-header-image {
@@ -204,16 +227,17 @@
 .hm-header-main {
   display: flex;
   align-items: center;
-  gap: 24px;
+  gap: calc(26px * var(--hs));
   min-width: 0;
-  flex: 1 1 420px;
+  max-width: 72%;
 }
 
 .hm-logo {
   flex: none;
-  width: 92px;
-  height: 92px;
-  border-radius: calc(var(--radius) + 4px);
+  width: calc(112px * var(--hs));
+  height: calc(112px * var(--hs));
+  border: calc(4px * var(--hs)) solid color-mix(in srgb, #fff 70%, transparent);
+  border-radius: calc(28px * var(--hs));
   object-fit: cover;
 }
 
@@ -222,16 +246,17 @@
 }
 
 .hm-header h1 {
-  font-size: calc(44px * var(--fs));
+  font-size: calc(48px * var(--fs) * var(--hs));
   font-weight: 800;
   line-height: 1.2;
+  letter-spacing: 0.02em;
   overflow-wrap: anywhere;
 }
 
 .hm-header p {
-  margin-top: 8px;
-  font-size: calc(18px * var(--fs));
-  opacity: 0.88;
+  margin-top: calc(6px * var(--hs));
+  font-size: calc(18px * var(--fs) * var(--hs));
+  opacity: 0.92;
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
@@ -239,44 +264,40 @@
 .hm-badges {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: calc(8px * var(--hs));
+  margin-top: calc(18px * var(--hs));
 }
 
 .hm-badge {
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  min-width: 96px;
-  padding: 10px 16px;
-  border-radius: calc(var(--radius) * 0.75);
-  background: color-mix(in srgb, var(--h-text) 16%, color-mix(in srgb, var(--h1), var(--h2) 70%));
-  line-height: 1.25;
-}
-
-.hm-header.has-image .hm-badge {
-  background: color-mix(in srgb, var(--h-text) 18%, transparent);
+  align-items: baseline;
+  gap: calc(5px * var(--hs));
+  padding: calc(4px * var(--hs)) calc(14px * var(--hs));
+  border: 1px solid color-mix(in srgb, var(--h-text) 26%, transparent);
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--h-text) 13%, transparent);
+  line-height: 1.5;
 }
 
 .hm-badge b {
-  font-size: calc(24px * var(--fs));
-  font-weight: 700;
+  font-size: calc(17px * var(--fs) * var(--hs));
+  font-weight: 750;
 }
 
 .hm-badge span {
-  font-size: calc(13px * var(--fs));
-  opacity: 0.85;
+  font-size: calc(13.5px * var(--fs) * var(--hs));
+  opacity: 0.9;
 }
 
-.hm-header.center,
+.hm-header.center {
+  justify-content: center;
+}
+
 .hm-header.center .hm-header-main {
   flex-direction: column;
-  justify-content: center;
+  gap: calc(12px * var(--hs));
+  max-width: 92%;
   text-align: center;
-}
-
-.hm-header.center .hm-header-main {
-  flex: none;
-  max-width: 100%;
 }
 
 .hm-header.center .hm-badges {
@@ -284,7 +305,8 @@
 }
 
 .hm-header.center .hm-header-art {
-  background-position: 0 0;
+  opacity: 0.6;
+  mask-image: none;
 }
 
 /* ---------- 网格 ---------- */
@@ -318,7 +340,7 @@
   padding: 20px 22px 14px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  background: var(--card);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--c) var(--wash), transparent), transparent 92px), var(--card);
   box-shadow: var(--shadow);
 }
 
@@ -339,6 +361,7 @@
 .hm[data-bar="top"] .hm-card::before {
   right: -1px;
   height: 5px;
+  background: linear-gradient(90deg, var(--c), color-mix(in srgb, var(--c) 35%, transparent));
 }
 
 .hm[data-bar="left"] .hm-card::before {
@@ -350,32 +373,53 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-bottom: 8px;
+  margin-bottom: 10px;
 }
 
 .hm-icon {
   flex: none;
   display: grid;
   place-items: center;
-  width: 38px;
-  height: 38px;
-  border-radius: calc(var(--radius) * 0.6);
-  background: color-mix(in srgb, var(--c) var(--tint), transparent);
+  width: 42px;
+  height: 42px;
+  border-radius: calc(var(--radius) * 0.68);
+  background: linear-gradient(145deg, color-mix(in srgb, var(--c) 76%, #fff), var(--c));
+  box-shadow: 0 5px 12px color-mix(in srgb, var(--c) 30%, transparent);
+  color: #fff;
+}
+
+/* 暖纸用描边，像盖上去的章 */
+.hm[data-theme="paper"] .hm-icon {
+  border: 1.5px solid color-mix(in srgb, var(--c) 55%, transparent);
+  background: color-mix(in srgb, var(--c) 13%, var(--card-solid));
+  box-shadow: none;
+  color: var(--c);
+}
+
+/* 暗夜用发光的图标 */
+.hm[data-theme="night"] .hm-icon {
+  border: 1px solid color-mix(in srgb, var(--c) 45%, transparent);
+  background: color-mix(in srgb, var(--c) 20%, transparent);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--c) 28%, transparent);
   color: var(--c);
 }
 
 .hm-icon svg {
-  width: 21px;
-  height: 21px;
+  width: 23px;
+  height: 23px;
 }
 
-.hm-icon.emoji {
-  font-size: 22px;
+.hm .hm-icon.emoji {
+  background: color-mix(in srgb, var(--c) var(--tint), transparent);
+  box-shadow: none;
+  font-size: 24px;
   line-height: 1;
 }
 
-.hm-icon.picture {
+.hm .hm-icon.picture {
+  border: 0;
   background: none;
+  box-shadow: none;
   overflow: hidden;
 }
 

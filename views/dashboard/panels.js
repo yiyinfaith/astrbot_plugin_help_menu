@@ -1,6 +1,7 @@
 // 左侧四个设置面板：指令、板块、外观、横幅
 
 import { bridge, pickFile } from "./bridge.js";
+import { headerArt } from "./canvas/art.js";
 import { askRemoveSection, editCommand, editSection } from "./dialogs.js";
 import { hideSection, revealSection, startDrag } from "./preview.js";
 import {
@@ -338,7 +339,7 @@ export function lookPanel(redraw) {
             redraw();
           },
         },
-        h("span", { class: "preset-art" }, h("i"), h("b"), h("b"), h("b")),
+        h("span", { class: "preset-art" }, h("i", {}, headerArt(id)), h("b"), h("b"), h("b")),
         label,
       ),
     ),
@@ -449,7 +450,7 @@ function fontField(redraw) {
       },
       { label: "字体" },
     ),
-    h("div", { class: "inline" }, upload, chosen?.removable && remove),
+    h("div", { class: "inline" }, upload, chosen && remove),
     h("span", { class: "muted" }, "支持 TTF、OTF、WOFF、WOFF2，最大 40 MB。字体里没有的字用默认字体补上。"),
   );
 }

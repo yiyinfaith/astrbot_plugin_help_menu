@@ -13,13 +13,14 @@ from pathlib import Path
 from typing import Any
 
 CANVAS_DIR = Path(__file__).resolve().parent.parent / "views" / "dashboard" / "canvas"
-CODE_FILES = ("canvas.css", "fonts.css", "icons.js", "resolve.js", "canvas.js", "render.js", "render.html")
+CODE_FILES = ("canvas.css", "fonts.css", "icons.js", "art.js", "resolve.js", "canvas.js", "render.js")
 
 
 @lru_cache(maxsize=1)
 def code_digest() -> str:
     digest = hashlib.sha256()
-    for path in (*(CANVAS_DIR / name for name in CODE_FILES), Path(__file__).with_name("renderer.py")):
+    core = (Path(__file__).with_name(name) for name in ("renderer.py", "fonts.py"))
+    for path in (*(CANVAS_DIR / name for name in CODE_FILES), *core):
         digest.update(path.read_bytes())
     return digest.hexdigest()
 
@@ -34,33 +35,51 @@ def fingerprint(payload: dict[str, Any], output: dict[str, Any], font: Path | No
     return hashlib.sha256(content.encode("utf-8", "replace")).hexdigest()[:24]
 
 
-def visible_commands(scan: dict[str, Any], layout: dict[str, Any]) -> list[tuple[str, list[dict[str, Any]]]]:
-    """按插件列出没有隐藏的指令，显隐规则和 resolve.js 的 collectEntries 一致。"""
+def compact(scan: dict[str, Any], layout: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
+    """只留下会出现在图上的内容，画出来的结果不变。显隐规则和 resolve.js 的 collectEntries 一致。
+
+    这样隐藏的指令有变化时指纹不变，也不会把它们发给文转图服务。
+    """
     hidden, shown = set(layout["hidden_commands"]), set(layout["shown_commands"])
     closed = set(layout["hidden_plugins"])
-    show_admin = layout["theme"]["show_admin"]
-    groups: list[tuple[str, list[dict[str, Any]]]] = []
+    theme = layout["theme"]
+    wants_logo = {x["id"] for x in layout["sections"] if x["icon"] == "logo"}
+    custom = [x for x in layout["custom_commands"] if f"custom:{x['id']}" not in hidden]
+    homes = {x["section"] for x in custom}
+    plugins, refs = [], set()
     for plugin in scan["plugins"]:
-        items = []
+        commands = []
         for command in plugin["commands"]:
             ref = command["ref"]
-            off = ref in hidden or plugin["name"] in closed or (command["admin"] and not show_admin)
+            off = ref in hidden or plugin["name"] in closed or (command["admin"] and not theme["show_admin"])
             if ref in shown or not off:
-                items.append({**command, **layout["command_overrides"].get(ref, {})})
-        if items:
-            groups.append((plugin["title"], items))
-    custom = [x for x in layout["custom_commands"] if f"custom:{x['id']}" not in hidden]
-    if custom:
-        groups.append(("其他", custom))
-    return groups
+                commands.append({**command, **layout["command_overrides"].get(ref, {})})
+                refs.add(ref)
+        if commands or f"plugin:{plugin['name']}" in homes:
+            logo = plugin["logo"] if theme["icon_style"] == "logo" or f"plugin:{plugin['name']}" in wants_logo else ""
+            plugins.append({**plugin, "logo": logo, "commands": commands})
+    refs.update(f"custom:{x['id']}" for x in custom)
+    slim = {
+        **layout,
+        "sections": [{**x, "commands": [ref for ref in x["commands"] if ref in refs]} for x in layout["sections"]],
+        "hidden_commands": [],
+        "shown_commands": [],
+        "hidden_plugins": [],
+        "command_overrides": {},
+        "custom_commands": custom,
+        "theme": {**theme, "show_admin": True},
+    }
+    return {"plugins": plugins}, slim
 
 
 def text_menu(scan: dict[str, Any], layout: dict[str, Any]) -> str:
     """图片生成失败时的文字版，只列指令名，避免刷屏。"""
+    scan, layout = compact(scan, layout)
     prefix = layout["theme"]["command_prefix"]
-    blocks = [
-        f"【{title}】\n" + "、".join(prefix + item["name"] for item in items) for title, items in visible_commands(scan, layout)
-    ]
+    groups = [(plugin["title"], plugin["commands"]) for plugin in scan["plugins"] if plugin["commands"]]
+    if layout["custom_commands"]:
+        groups.append(("其他", layout["custom_commands"]))
+    blocks = [f"【{title}】\n" + "、".join(prefix + item["name"] for item in items) for title, items in groups]
     if not blocks:
         return "还没有可以显示的指令。"
     return "\n\n".join([layout["header"]["title"] or "帮助菜单", *blocks])

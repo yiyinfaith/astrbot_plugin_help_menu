@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import copy
 import logging
 import sys
@@ -15,7 +16,7 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT.parent))
 
-from astrbot_plugin_help_menu.core.service import HelpMenu  # noqa: E402
+from astrbot_plugin_help_menu.core.service import HelpMenu
 
 logger = logging.getLogger("help_menu_test")
 
@@ -37,39 +38,45 @@ def make_scan() -> dict[str, Any]:
     }
 
 
-def png(color: str = "red", size: tuple[int, int] = (40, 20)) -> bytes:
+def picture(color: str = "red", size: tuple[int, int] = (40, 20), kind: str = "PNG") -> bytes:
     output = BytesIO()
-    Image.new("RGB", size, color).save(output, "PNG")
+    Image.new("RGB", size, color).save(output, kind)
     return output.getvalue()
 
 
 class FakeRenderer:
-    """不开浏览器，只记录画了几次。"""
+    """不联网，只记录画了几次。hold 可以让它停在半路。"""
 
     def __init__(self) -> None:
         self.calls: list[dict[str, Any]] = []
+        self.finished = 0
         self.error: Exception | None = None
+        self.hold: asyncio.Event | None = None
 
-    async def render(self, payload, output, font):
+    async def render(self, payload, output, font, total):
         self.calls.append(copy.deepcopy(payload))
+        if self.hold:
+            await self.hold.wait()
         if self.error:
             raise self.error
-        return png(), "png"
+        self.finished += 1
+        return picture(), "png"
 
-    async def close(self) -> None:
-        pass
+
+def make_menu(data_dir: Path) -> HelpMenu:
+    menu = HelpMenu(
+        data_dir,
+        logger,
+        image_config={},
+        scan=lambda: copy.deepcopy(menu.fake_scan),
+        host_info=lambda: {"prefix": "/", "version": "v4.30.0"},
+        html_render=None,
+    )
+    menu.fake_scan = make_scan()
+    menu.renderer = FakeRenderer()
+    return menu
 
 
 @pytest.fixture
 def menu(tmp_path):
-    result = HelpMenu(
-        tmp_path,
-        logger,
-        image_config={},
-        scan=lambda: copy.deepcopy(result.fake_scan),
-        host_info=lambda: {"prefix": "/", "version": "v4.30.0"},
-        html_render=None,
-    )
-    result.fake_scan = make_scan()
-    result.renderer = FakeRenderer()
-    return result
+    return make_menu(tmp_path)

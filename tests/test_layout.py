@@ -19,7 +19,8 @@ from astrbot_plugin_help_menu.core.storage import (
     export_layout,
     import_layout,
 )
-from conftest import logger, png
+from conftest import ROOT, logger
+from conftest import picture as png
 
 
 def test_default_is_stable():
@@ -126,6 +127,15 @@ def test_import_tolerates_missing_parts(tmp_path):
 def test_import_rejects_garbage(tmp_path, data):
     with pytest.raises(LayoutError):
         import_layout(data, AssetStore(tmp_path), FontStore(tmp_path))
+
+
+def test_woff2_is_unpacked_on_upload(tmp_path):
+    fonts = FontStore(tmp_path)
+    data = (ROOT / "views/dashboard/canvas/fonts/sc-latin.woff2").read_bytes()
+    name = fonts.add("我的字体.woff2", data)
+    assert name == "我的字体.ttf"
+    assert fonts.path(name).read_bytes()[:4] == b"\x00\x01\x00\x00"
+    assert [x["id"] for x in fonts.list()] == [name]
 
 
 def test_uploads_are_checked(tmp_path):

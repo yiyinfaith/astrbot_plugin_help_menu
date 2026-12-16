@@ -1,87 +1,31 @@
 {
-  "enable_llm_tool": {
-    "type": "bool",
-    "description": "允许大模型发送帮助菜单",
-    "hint": "开启后，用户用自然语言问“你有哪些功能”“发一下菜单”时，大模型会调用 send_help_menu 工具直接发图。",
-    "default": true
-  },
   "image": {
     "type": "object",
     "description": "图片输出",
-    "hint": "排版、主题和字体在插件详情页的“帮助菜单编辑器”里设置，这里只管出图方式。",
+    "hint": "图片由 AstrBot 设置里的文转图服务生成。排版、主题和字体在插件详情页的“帮助菜单编辑器”里设置。",
     "items": {
       "format": {
         "type": "string",
         "description": "图片格式",
-        "hint": "“自动”优先用 PNG，图片很大时（约 4 MB 以上）改用 JPEG，各平台都能显示。WebP 体积最小，但 QQ 官方机器人、企业微信等平台不支持。",
+        "hint": "“自动”在指令不多时用 PNG，超过 150 条时用体积更小的 JPEG。",
         "default": "auto",
-        "options": ["auto", "png", "webp", "jpeg"],
-        "labels": ["自动", "PNG", "WebP", "JPEG"]
+        "options": ["auto", "png", "jpeg"],
+        "labels": ["自动", "PNG", "JPEG"]
       },
-      "scale": {
-        "type": "float",
-        "description": "清晰度倍率",
-        "hint": "2 表示实际像素是画布宽度的 2 倍。指令很多时会自动缩小，保证图片不超过 3200 万像素。",
-        "default": 2,
-        "slider": { "min": 1, "max": 3, "step": 0.5 }
+      "clarity": {
+        "type": "string",
+        "description": "清晰度",
+        "hint": "“自动”在指令不多时用“最高”，超过 150 条时用“高”。图片超过 10 MB 或单边超过 16000 像素时会自动降一档。",
+        "default": "auto",
+        "options": ["auto", "normal", "high", "ultra"],
+        "labels": ["自动", "标准（1 倍）", "高（1.3 倍）", "最高（1.8 倍）"]
       },
       "quality": {
         "type": "int",
-        "description": "压缩质量",
-        "hint": "只对 WebP 和 JPEG 有效。",
+        "description": "JPEG 质量",
+        "hint": "只对 JPEG 有效，越高越清楚，体积也越大。",
         "default": 90,
         "slider": { "min": 50, "max": 100, "step": 1 }
-      },
-      "engine": {
-        "type": "string",
-        "description": "渲染方式",
-        "hint": "“自动”先用本机 Chromium，用不了时改用 AstrBot 文转图。文转图会把指令列表发给所配置的文转图服务，并且用不了上传的字体。",
-        "default": "auto",
-        "options": ["auto", "browser", "t2i"],
-        "labels": ["自动", "只用本机 Chromium", "只用 AstrBot 文转图"]
-      },
-      "auto_install_browser": {
-        "type": "bool",
-        "description": "自动下载 Chromium",
-        "hint": "本机没有可用的浏览器时，自动执行一次 playwright install chromium（约 150 MB）。",
-        "default": true
-      },
-      "extra_font_dir": {
-        "type": "string",
-        "description": "额外的字体目录",
-        "hint": "填写服务器上的目录，里面的 TTF、OTF、WOFF、WOFF2 字体会出现在编辑器的字体列表里。一般直接在编辑器里上传即可，留空不使用。",
-        "default": ""
-      }
-    }
-  },
-  "web_server": {
-    "type": "object",
-    "description": "独立页面",
-    "hint": "不方便打开 AstrBot 面板时的备用入口，平时不需要开启。",
-    "collapsed": true,
-    "items": {
-      "enabled": {
-        "type": "bool",
-        "description": "启用独立页面",
-        "default": false
-      },
-      "host": {
-        "type": "string",
-        "description": "监听地址",
-        "hint": "127.0.0.1 只允许本机访问；需要从外部访问（包括 Docker 映射端口）时填 0.0.0.0。",
-        "default": "127.0.0.1"
-      },
-      "port": {
-        "type": "int",
-        "description": "端口",
-        "default": 6196
-      },
-      "token": {
-        "type": "string",
-        "description": "访问密钥",
-        "hint": "留空会自动生成，保存在 data/plugin_data/astrbot_plugin_help_menu/web_token。",
-        "default": "",
-        "secret": true
       }
     }
   }
