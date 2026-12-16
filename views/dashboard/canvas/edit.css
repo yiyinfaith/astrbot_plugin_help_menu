@@ -1,0 +1,59 @@
+/* 编辑器里画布的交互样式，不会出现在最终图片里，也不能影响卡片的尺寸 */
+
+.hm-header,
+.hm-item,
+.hm-card-head {
+  cursor: pointer;
+}
+
+.hm-card {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  transition: outline-color 0.12s;
+  outline: 3px solid transparent;
+  outline-offset: 2px;
+}
+
+.hm-card-head {
+  cursor: grab;
+}
+
+.hm-card:hover {
+  outline-color: color-mix(in srgb, var(--c) 45%, transparent);
+}
+
+.hm-card.drop,
+.hm-card.flash {
+  outline-color: var(--c);
+}
+
+.hm-item {
+  border-radius: 8px;
+}
+
+.hm-item:hover::after {
+  content: "";
+  position: absolute;
+  inset: 2px -8px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--c) 9%, transparent);
+  pointer-events: none;
+}
+
+.hm-card.dragging,
+.hm-item.dragging {
+  opacity: 0.35;
+}
+
+.hm-card.empty {
+  border: 2px dashed color-mix(in srgb, var(--c) 45%, var(--line));
+  background: transparent;
+  box-shadow: none;
+}
+
+.hm-empty {
+  padding: 6px 0 10px !important;
+  color: var(--muted);
+  font-size: 14px;
+}

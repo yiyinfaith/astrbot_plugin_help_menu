@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="data:," />
+    <title>帮助菜单编辑器</title>
+    <link rel="stylesheet" href="./style.css" />
+    <link rel="stylesheet" href="./canvas/fonts.css" />
+  </head>
+  <body>
+    <div class="app-shell loading" id="app">
+      <aside class="side-nav">
+        <div class="brand" title="帮助菜单编辑器">
+          <div class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="3" width="18" height="5" rx="1.500" />
+              <rect x="3" y="12" width="7.500" height="9" rx="1.500" />
+              <rect x="13.500" y="12" width="7.500" height="9" rx="1.500" />
+            </svg>
+          </div>
+        </div>
+        <nav class="nav-list" id="nav" aria-label="设置分类"></nav>
+      </aside>
+      <section class="panel-wrap">
+        <header class="panel-head"><h2 id="panel-title"></h2></header>
+        <div class="panel" id="panel"></div>
+      </section>
+      <main class="workspace">
+        <header class="toolbar">
+          <div class="toolbar-copy">
+            <h1>帮助菜单</h1>
+            <p><span id="summary"></span><span id="save-state"></span></p>
+          </div>
+          <div class="toolbar-actions" id="tools"></div>
+        </header>
+        <div class="canvas-wrap" id="canvas">
+          <div class="zoom" id="zoom"></div>
+        </div>
+      </main>
+    </div>
+    <div class="splash" id="splash" role="status"><span class="spinner"></span></div>
+    <div id="snackbar" class="snackbar" role="status" aria-live="polite"></div>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

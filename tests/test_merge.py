@@ -1,0 +1,105 @@
+"""合并规则：直接跑网页和出图共用的 resolve.js，并和文字版的显隐规则对照。"""
+
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from astrbot_plugin_help_menu.core.merger import text_menu, visible_commands
+from astrbot_plugin_help_menu.core.schema import normalize_layout
+from conftest import ROOT, command, make_scan, plugin
+
+
+def _node() -> str | None:
+    if path := shutil.which("node"):
+        return path
+    try:
+        import playwright
+    except ImportError:
+        return None
+    # playwright 自带一个 Node
+    return next((str(x) for x in (Path(playwright.__file__).parent / "driver").glob("node*") if x.is_file()), None)
+
+
+NODE = _node()
+pytestmark = pytest.mark.skipif(NODE is None, reason="没有 Node")
+
+
+def resolve(scan, **layout):
+    data = {"scan": scan, "layout": normalize_layout({"sections": [], **layout})[0]}
+    url = (ROOT / "views/dashboard/canvas/resolve.js").as_uri()
+    script = (
+        f"import({json.dumps(url)}).then(m => {{ const r = m.resolve(JSON.parse(require('fs').readFileSync(0, 'utf8')));"
+        "console.log(JSON.stringify(r)); })"
+    )
+    done = subprocess.run([NODE, "-e", script], input=json.dumps(data).encode(), capture_output=True, check=False)
+    assert done.returncode == 0, done.stderr.decode()
+    result = json.loads(done.stdout)
+    drawn = sorted(item["name"] for section in result["sections"] for item in section["items"])
+    assert drawn == sorted(x["name"] for _, items in visible_commands(scan, data["layout"]) for x in items)
+    return result
+
+
+def names(result):
+    return {section["id"]: [item["name"] for item in section["items"]] for section in result["sections"]}
+
+
+ORDERED = [{"id": "plugin:music", "commands": ["music/play"]}, {"id": "custom:a", "title": "常用", "commands": ["weather/now"]}]
+
+
+def test_default_hides_admin():
+    result = resolve(make_scan())
+    assert names(result) == {"plugin:weather": ["天气", "一周天气"], "plugin:music": ["点歌"]}
+    assert names(resolve(make_scan(), theme={"show_admin": True}))["plugin:music"] == ["点歌", "禁歌"]
+    assert names(resolve(make_scan(), shown_commands=["music/ban"]))["plugin:music"] == ["点歌", "禁歌"]
+
+
+def test_new_plugin_is_appended_without_moving_others():
+    before = names(resolve(make_scan(), sections=ORDERED))
+    scan = make_scan()
+    scan["plugins"].insert(0, plugin("aaa", "新插件", command("aaa/x", "新指令")))
+    scan["plugins"][2]["commands"].append(command("music/stop", "停歌"))
+    after = names(resolve(scan, sections=ORDERED))
+    assert list(before) == ["plugin:music", "custom:a", "plugin:weather"]
+    assert [x for x in after if x in before] == list(before)
+    assert after["plugin:aaa"] == ["新指令"]
+    assert after["plugin:music"] == ["点歌", "停歌"]
+
+
+def test_uninstalled_plugin_is_filtered():
+    scan = make_scan()
+    scan["plugins"] = scan["plugins"][1:]
+    layout = {
+        "sections": [*ORDERED, {"id": "plugin:weather", "commands": ["weather/week"]}],
+        "command_overrides": {"weather/now": {"name": "旧"}},
+        "custom_commands": [{"id": "1", "name": "说明书", "section": "plugin:weather"}],
+    }
+    # 卸载插件的指令消失，放在它下面的自定义指令不丢
+    assert names(resolve(scan, **layout)) == {"plugin:music": ["点歌"], "misc": ["说明书"]}
+    # 重新装回来后位置和文案都还在
+    back = names(resolve(make_scan(), **layout))
+    assert back["custom:a"] == ["旧"]
+    assert back["plugin:weather"] == ["一周天气", "说明书"]
+
+
+def test_hide_and_override():
+    layout = {
+        "hidden_commands": ["weather/week", "custom:2"],
+        "hidden_plugins": ["music"],
+        "command_overrides": {"weather/now": {"name": "查天气", "aliases": ["天"], "desc": "新说明"}},
+        "custom_commands": [{"id": "1", "name": "官网", "section": "misc"}, {"id": "2", "name": "隐藏的", "section": "misc"}],
+    }
+    result = resolve(make_scan(), **layout)
+    assert names(result) == {"plugin:weather": ["查天气"], "misc": ["官网"]}
+    assert result["sections"][0]["items"][0]["desc"] == "新说明"
+    text = text_menu(make_scan(), normalize_layout(layout)[0])
+    assert "查天气" in text and "官网" in text and "点歌" not in text and "隐藏的" not in text
+
+
+def test_empty():
+    assert resolve({"plugins": []})["sections"] == []
+    assert "没有" in text_menu({"plugins": []}, normalize_layout({"sections": []})[0])
