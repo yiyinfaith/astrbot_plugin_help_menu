@@ -18,6 +18,8 @@ from .storage import AssetStore, FontStore, LayoutStore, layout_assets, write_at
 FORMATS = ("auto", "png", "jpeg")
 # 同样的内容刚失败过就先不重试，免得每条指令都等到超时
 RETRY_AFTER = 60
+# 宿主先发出“插件已停用”的通知，随后才改插件状态，等一会儿再看指令列表
+SETTLE_SECONDS = 1
 # 插件变动后安静这么久才出图；最近自动出图越频繁，等得越久
 QUIET_SECONDS = 5
 MAX_QUIET_SECONDS = 120
@@ -178,6 +180,10 @@ class HelpMenu:
         if self._closed or not self._ready:
             return
         self._stop_timer()
+        self._timer = asyncio.get_running_loop().call_later(SETTLE_SECONDS, self._compare)
+
+    def _compare(self) -> None:
+        self._timer = None
         key = self._snapshot()[2]
         if self._running():
             if self._job_key == key:

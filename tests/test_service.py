@@ -15,6 +15,7 @@ from conftest import command, logger, make_menu, picture
 @pytest.fixture(autouse=True)
 def quick(monkeypatch):
     monkeypatch.setattr(service, "QUIET_SECONDS", 0.05)
+    monkeypatch.setattr(service, "SETTLE_SECONDS", 0.01)
 
 
 def add(menu, name="新指令", **extra):
@@ -97,12 +98,24 @@ async def test_toggle_back_does_not_render(menu):
     assert menu.renderer.finished == 1
     removed = menu.fake_scan["plugins"].pop()
     menu.changed()
+    await asyncio.sleep(0.03)
     assert menu._timer
     menu.fake_scan["plugins"].append(removed)
     menu.changed()
+    await asyncio.sleep(0.03)
     assert menu._timer is None
     await asyncio.sleep(0.1)
     assert menu.renderer.finished == 1
+
+
+async def test_list_updated_after_notice(menu):
+    menu.start(host_ready=True)
+    await settle(menu)
+    menu.changed()  # 宿主先通知
+    menu.fake_scan["plugins"].pop()  # 然后才真正停用
+    await settle(menu)
+    assert menu.renderer.finished == 2
+    assert menu.cached()
 
 
 async def test_many_changes_render_once(menu):
@@ -127,6 +140,7 @@ async def test_outdated_render_is_cancelled(menu):
 
     add(menu)
     menu.changed()
+    await asyncio.sleep(0.03)
     menu.renderer.hold.set()
     path = await waiter  # 等到的是新图
     assert old.cancelled()
