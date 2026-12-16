@@ -19,8 +19,8 @@ CODE_FILES = ("canvas.css", "fonts.css", "icons.js", "resolve.js", "canvas.js", 
 @lru_cache(maxsize=1)
 def code_digest() -> str:
     digest = hashlib.sha256()
-    for name in CODE_FILES:
-        digest.update((CANVAS_DIR / name).read_bytes())
+    for path in (*(CANVAS_DIR / name for name in CODE_FILES), Path(__file__).with_name("renderer.py")):
+        digest.update(path.read_bytes())
     return digest.hexdigest()
 
 
