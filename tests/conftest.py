@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import asyncio
 import copy
-import logging
 import sys
 from io import BytesIO
 from pathlib import Path
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
 from PIL import Image
@@ -18,7 +18,7 @@ sys.path.insert(0, str(ROOT.parent))
 
 from astrbot_plugin_help_menu.core.service import HelpMenu
 
-logger = logging.getLogger("help_menu_test")
+logger = MagicMock()
 
 
 def command(ref: str, name: str, *, admin: bool = False, desc: str = "说明") -> dict[str, Any]:

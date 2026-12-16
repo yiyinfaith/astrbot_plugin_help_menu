@@ -119,10 +119,11 @@ async def test_bad_results(tmp_path, result):
         await draw(tmp_path, Service(tmp_path, result))
 
 
-def test_fonts_are_cut_to_used_characters(tmp_path):
+def test_fonts_are_cut_to_used_characters(tmp_path, caplog):
+    caplog.set_level("INFO")
     embedder = FontEmbedder()
     fonts, problem = embedder.embed("天气 Weather 龘 😀", None)
-    assert not problem
+    assert not problem and not caplog.records, "裁字体不能刷屏"
     assert {x["family"] for x in fonts} >= {"HM Sans", "HM Emoji"}
     assert sum(len(x["data"]) for x in fonts) < 100_000
     codes = set()

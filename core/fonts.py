@@ -6,7 +6,6 @@
 from __future__ import annotations
 
 import base64
-import logging
 import re
 from functools import lru_cache
 from io import BytesIO
@@ -16,8 +15,6 @@ from typing import Any
 from .merger import CANVAS_DIR
 
 CUSTOM_FAMILY = "HM Custom"
-# 裁剪时每一步都会写一条 INFO 日志，几十个切片会把 AstrBot 的日志刷满
-logging.getLogger("fontTools").setLevel(logging.WARNING)
 _FACE = re.compile(r"@font-face\{(.*?)\}", re.S)
 
 
@@ -58,6 +55,9 @@ def _drop_unused_emoji(font: Any, keep: frozenset[str]) -> None:
 def _subset(path: Path, codes: frozenset[int]) -> str:
     from fontTools import subset
     from fontTools.ttLib import TTFont
+
+    # fontTools 每一步都会写一条普通日志，几十个切片会把 AstrBot 的日志刷满，只留警告
+    subset.log.setLevel("WARNING")
 
     class Subsetter(subset.Subsetter):
         def _subset_glyphs(self, font: Any) -> None:
