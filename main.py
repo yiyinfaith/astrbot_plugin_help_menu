@@ -22,6 +22,7 @@ from .core.api import Api, ApiError, Call, Download
 from .core.scanner import SELF_NAME, scan
 from .core.service import HelpMenu
 from .core.storage import MAX_IMPORT_BYTES
+from .core.watcher import HostWatcher
 
 TOOL_NAME = "send_help_menu"
 
@@ -37,6 +38,12 @@ class HelpMenuPlugin(Star):
             scan=lambda: scan(self.context, logger),
             host_info=self._host_info,
             html_render=self.html_render,
+        )
+        self.watcher = HostWatcher(
+            logger,
+            changed=self.menu.changed,
+            prefix=lambda: self._host_info()["prefix"],
+            config_path=getattr(context.get_config(), "config_path", None),
         )
         self.api = Api(self.menu, logger)
         for method, path in self.api.routes:
@@ -59,8 +66,10 @@ class HelpMenuPlugin(Star):
     async def initialize(self) -> None:
         # AstrBot 启动时先加载全部插件再创建平台，所以还没有平台就说明正在启动
         self.menu.start(host_ready=bool(self.context.platform_manager.platform_insts))
+        self.watcher.start()
 
     async def terminate(self) -> None:
+        await self.watcher.close()
         await self.menu.close()
 
     @filter.on_astrbot_loaded()

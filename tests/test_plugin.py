@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import importlib
 from types import SimpleNamespace
 
@@ -12,11 +13,14 @@ from conftest import ROOT, FakeRenderer, logger
 pytest.importorskip("astrbot.core.star.star_handler")
 
 from astrbot.api.event import MessageChain, MessageEventResult, filter  # noqa: E402
+from astrbot.core.config.astrbot_config import AstrBotConfig  # noqa: E402
+from astrbot.core.db.sqlite import SQLiteDatabase  # noqa: E402
 from astrbot.core.provider.register import llm_tools  # noqa: E402
 from astrbot.core.star.star_handler import star_handlers_registry  # noqa: E402
 
 main = importlib.import_module(f"{ROOT.name}.main")
 scanner = importlib.import_module(f"{ROOT.name}.core.scanner")
+HostWatcher = importlib.import_module(f"{ROOT.name}.core.watcher").HostWatcher
 
 
 class Demo:
@@ -204,6 +208,68 @@ async def test_initialize_knows_if_host_is_starting(make, platforms):
     await plugin.initialize()
     assert bool(plugin.menu._timer) is bool(platforms)
     await plugin.terminate()
+
+
+class Changes:
+    """数一数通知了几次。"""
+
+    def __init__(self) -> None:
+        self.count = 0
+
+    def __call__(self) -> None:
+        self.count += 1
+
+    async def wait(self, seconds=5.0) -> int:
+        for _ in range(int(seconds / 0.05)):
+            if self.count:
+                break
+            await asyncio.sleep(0.05)
+        count, self.count = self.count, 0
+        return count
+
+
+async def test_command_settings_are_watched(tmp_path):
+    """用真实的数据库写法：改名、开关、权限会通知，别的偏好设置不会，停用后不再通知。"""
+    db = SQLiteDatabase(str(tmp_path / "data.db"))
+    changes = Changes()
+    watcher = HostWatcher(logger, changes, lambda: "/", None)
+    watcher.start()
+
+    async def rename(name):
+        await db.upsert_command_config("x_sign", "x", "x", "签到", resolved_command=name, enabled=True)
+
+    try:
+        await rename("打卡")
+        assert await changes.wait()
+        await rename("报到")
+        assert await changes.wait()
+        await db.insert_preference_or_update("global", "global", "alter_cmd", {"val": {"x": {"sign": {"permission": "admin"}}}})
+        assert await changes.wait()
+        await db.insert_preference_or_update("global", "global", "alter_cmd", {"val": {}})
+        assert await changes.wait()
+        await db.insert_preference_or_update("global", "global", "别的", {"val": 1})
+        assert not await changes.wait(0.2)
+    finally:
+        await watcher.close()
+    await rename("签到")
+    assert not await changes.wait(0.2)
+    await db.engine.dispose()
+
+
+async def test_wake_prefix_is_watched(tmp_path):
+    config = AstrBotConfig(str(tmp_path / "conf.json"), {"wake_prefix": ["/"], "other": 1})
+    changes = Changes()
+    watcher = HostWatcher(logger, changes, lambda: " ".join(config["wake_prefix"]), config.config_path)
+    watcher.start()
+    try:
+        await asyncio.sleep(0.5)
+        config.save_config({"other": 2})
+        assert not await changes.wait(2.5)
+        for prefix in "#", "!":  # 替换文件后也不能跟丢
+            config.save_config({"wake_prefix": [prefix]})
+            assert await changes.wait()
+    finally:
+        await watcher.close()
 
 
 def test_routes_are_registered(make):
