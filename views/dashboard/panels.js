@@ -494,7 +494,7 @@ export function bannerPanel(redraw) {
       group(
         "图片",
         imageField("头像或 Logo", header.logo, setImage("logo")),
-        imageField("横幅背景图", header.image, setImage("image"), "不上传时使用渐变背景"),
+        imageField("横幅背景图", header.image, setImage("image")),
         header.image && slider("图片上下位置", header.image_position, 0, 100, 5, "%", set("image_position")),
         header.image && slider("遮罩", header.mask, 0, 100, 5, "%", set("mask")),
       ),

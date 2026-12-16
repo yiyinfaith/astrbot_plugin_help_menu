@@ -62,11 +62,12 @@ const tools = {
 };
 
 function drawTools() {
+  const dirty = isDirty();
   tools.undo.disabled = !canUndo();
   tools.redo.disabled = !canRedo();
-  tools.save.classList.toggle("dirty", isDirty());
-  $("save-state").textContent = isDirty() ? "有未保存的修改" : "已保存";
-  $("save-state").classList.toggle("dirty", isDirty());
+  tools.save.classList.toggle("dirty", dirty);
+  $("save-state").textContent = dirty ? "有未保存的修改" : "已保存";
+  $("save-state").classList.toggle("dirty", dirty);
 }
 
 const megabytes = (size) => `${(size / 1024 / 1024).toFixed(1)} MB`;
@@ -216,6 +217,7 @@ async function start() {
     removeSection: askRemoveSection,
     editHeader: () => showPanel("banner"),
     onZoom: (scale) => (zoomText.textContent = `${Math.round(scale * 100)}%`),
+    onLayout: drawTools,
     onRender: ({ stats }) => ($("summary").textContent = `${stats.sections} 个板块，${stats.commands} 条指令`),
   });
   $("tools").append(tools.undo, tools.redo, tools.auto, tools.import, tools.export, tools.image, tools.save);

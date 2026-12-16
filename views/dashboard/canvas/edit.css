@@ -19,7 +19,7 @@
   cursor: grab;
 }
 
-.hm-card:hover {
+.hm:not(.sorting) .hm-card:hover {
   outline-color: color-mix(in srgb, var(--c) 45%, transparent);
 }
 
@@ -32,7 +32,7 @@
   border-radius: 8px;
 }
 
-.hm-item:hover::after {
+.hm:not(.sorting) .hm-item:hover::after {
   content: "";
   position: absolute;
   inset: 2px -8px;
@@ -41,9 +41,52 @@
   pointer-events: none;
 }
 
-.hm-card.dragging,
 .hm-item.dragging {
   opacity: 0.35;
+}
+
+/* 被拖走的板块留下的空位 */
+.hm .hm-card.dragging {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--c) 10%, transparent);
+  box-shadow: none;
+  outline: 2px dashed color-mix(in srgb, var(--c) 55%, transparent);
+  outline-offset: -2px;
+}
+
+.hm .hm-card.dragging::before,
+.hm .hm-card.dragging > * {
+  visibility: hidden;
+}
+
+/* 跟着指针走的板块 */
+.lift {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 10;
+  overflow: hidden;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+  pointer-events: none;
+  transition:
+    scale 0.16s ease-out,
+    box-shadow 0.16s ease-out;
+  will-change: transform;
+}
+
+.lift.up {
+  scale: 1.03;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.28);
+}
+
+.hm.lift-skin {
+  --card-alpha: 100% !important;
+  padding: 0;
+  background: none;
+}
+
+.hm.lift-skin.cut {
+  mask-image: linear-gradient(#000 calc(100% - 70px), transparent);
 }
 
 .hm-card.empty {

@@ -16,6 +16,7 @@ export const state = {
 const HISTORY_LIMIT = 60;
 const listeners = new Set();
 let savedText = "";
+let savedLook = "";
 let undoStack = [];
 let redoStack = [];
 let lastKey = "";
@@ -25,9 +26,45 @@ export const onChange = (listener) => listeners.add(listener);
 const notify = (reason) => listeners.forEach((listener) => listener(reason));
 const clone = (value) => JSON.parse(JSON.stringify(value));
 
-export const isDirty = () => JSON.stringify(state.layout) !== savedText;
+/** 排出来一样就不算修改：比如把板块移走又移回来，记录的内容会变，画面没变。 */
+export const isDirty = () => JSON.stringify(state.layout) !== savedText && look() !== savedLook;
 export const canUndo = () => undoStack.length > 0;
 export const canRedo = () => redoStack.length > 0;
+
+/** 当前排版的画面内容。板块只看实际摆放的位置，不看记录的方式；看不到的设置也算，免得改了没提示。 */
+function look() {
+  const { scan, layout, columnsOf } = state;
+  const { sections, columns, width } = resolve({ scan, layout }, { keepEmpty: true });
+  const rows = [];
+  let row = null;
+  for (const { id, full, column } of sections) {
+    if (full) {
+      rows.push(id);
+      row = null;
+      continue;
+    }
+    if (!row) rows.push((row = Array.from({ length: columns }, () => [])));
+    row[(column !== null && column < columns ? column : columnsOf.get(id)) ?? 0].push(id);
+  }
+  const byKey = (list) => list.sort((a, b) => (a[0] < b[0] ? -1 : 1));
+  const all = resolve({ scan, layout }, { keepEmpty: true, keepHidden: true }).sections;
+  return JSON.stringify([
+    rows,
+    byKey(sections.map(({ id, color }) => [id, color])),
+    byKey(all.map(({ id, title, subtitle, icon, items }) => [id, title, subtitle, icon, items.map((item) => item.ref)])),
+    { ...layout.theme, columns, width },
+    layout.header,
+    byKey(Object.entries(layout.command_overrides)),
+    byKey(layout.custom_commands.map(({ id, name, aliases, desc }) => [id, name, aliases, desc])),
+    ...["hidden_commands", "hidden_plugins", "shown_commands"].map((key) => [...layout[key]].sort()),
+  ]);
+}
+
+/** 预览排好后记下每个板块所在的栏。自动分栏要量高度，只有排完才知道。 */
+export function setColumnsOf(columnsOf) {
+  state.columnsOf = columnsOf;
+  if (JSON.stringify(state.layout) === savedText) savedLook = look();
+}
 
 /** 载入后端返回的排版。keepHistory 用于保存后的同步，不清空撤销记录。 */
 export function load(layout, { saved = true, keepHistory = false } = {}) {

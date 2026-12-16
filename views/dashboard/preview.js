@@ -2,7 +2,8 @@
 
 import { arrange, createCanvas, useFont } from "./canvas/canvas.js";
 import { bridge } from "./bridge.js";
-import { MISC, hidePluginSection, moveCommand, moveSection, state, updateSection } from "./store.js";
+import { createSorter, glide, landCard, liftCard, positions, settle } from "./sorting.js";
+import { MISC, hidePluginSection, moveCommand, moveSection, setColumnsOf, state, updateSection } from "./store.js";
 import { button, h, icon, toast } from "./ui.js";
 
 const DRAG_DISTANCE = 5;
@@ -18,6 +19,7 @@ let scale = 1;
 let queued = 0;
 let handlers = {};
 let drag = null;
+let landing = null; // 松手后正在滑进空位的卡片
 let suppressClick = false;
 
 export function mountPreview(container, callbacks) {
@@ -104,21 +106,32 @@ function render() {
     card.classList.add("empty");
     card.append(h("p", { class: "hm-empty" }, "把指令拖到这里。没有指令的板块不会出现在图上"));
   }
+  const before = landing && root ? positions(root) : null;
   root?.remove();
   root = result.root;
   shadow.append(root);
   relayout();
+  if (before) {
+    cardOf(landing.id)?.classList.add("dragging");
+    glide(root, before, scale, landing.id); // 接着播完让位动画
+  }
   loadAssets();
   loadFont();
   handlers.onRender?.(result.resolved);
 }
 
+const cardOf = (id) => root.hmCards.find((card) => card.dataset.id === id);
+
 function relayout() {
+  if (drag?.active) return (drag.stale = true);
+  settle(root);
   arrange(root);
-  state.columnsOf = new Map();
+  const columnsOf = new Map();
   for (const column of root.querySelectorAll(".hm-column"))
-    for (const card of column.children) state.columnsOf.set(card.dataset.id, Number(column.dataset.column));
+    for (const card of column.children) columnsOf.set(card.dataset.id, Number(column.dataset.column));
+  setColumnsOf(columnsOf);
   fit();
+  handlers.onLayout?.();
 }
 
 function fit() {
@@ -226,6 +239,7 @@ function onPointerDown(event) {
 /** 指令池也用它把指令拖到画布上。 */
 export function startDrag(event, source) {
   if (drag) return;
+  endLanding();
   const touch = event.pointerType === "touch";
   drag = { ...source, startX: event.clientX, startY: event.clientY, x: event.clientX, y: event.clientY, active: false, touch };
   suppressClick = false;
@@ -262,12 +276,27 @@ function activate() {
   drag.active = true;
   hideTools();
   document.body.classList.add("dragging");
+  if (drag.kind === "section") liftSection();
+  else {
+    drag.ghost = h("div", { class: "drag-ghost" }, icon("commands", 16), drag.label);
+    drag.line = h("div", { class: "drop-line", hidden: true });
+    document.body.append(drag.ghost, drag.line);
+  }
   drag.node?.classList.add("dragging");
-  drag.ghost = h("div", { class: "drag-ghost" }, icon(drag.kind === "section" ? "sections" : "commands", 16), drag.label);
-  drag.line = h("div", { class: "drop-line", hidden: true });
-  document.body.append(drag.ghost, drag.line);
   drag.scrolling = requestAnimationFrame(autoScroll);
   track();
+}
+
+function liftSection() {
+  const { node, rect, height } = liftCard(root, drag.node, scale, Math.max(160, scroller.clientHeight * 0.45));
+  drag.lift = node;
+  drag.grabX = drag.startX - rect.left;
+  drag.grabY = Math.min(drag.startY - rect.top, height - 16);
+  node.style.transformOrigin = `${drag.grabX}px ${drag.grabY}px`;
+  shadow.append(node);
+  root.classList.add("sorting");
+  drag.sorter = createSorter(root, drag.node, scale, state.columnsOf);
+  requestAnimationFrame(() => node.classList.add("up"));
 }
 
 function autoScroll() {
@@ -285,11 +314,27 @@ function autoScroll() {
   drag.scrolling = requestAnimationFrame(autoScroll);
 }
 
-function track() {
-  drag.ghost.style.transform = `translate(${drag.x + 12}px, ${drag.y + 10}px)`;
+/** slack 为上下边缘放宽的距离：拖到边上自动滚动时，指针常会越过一点。 */
+function insideCanvas(slack = 0) {
   const box = scroller.getBoundingClientRect();
-  const inside = drag.x >= box.left && drag.x <= box.right && drag.y >= box.top && drag.y <= box.bottom;
-  drag.target = inside ? (drag.kind === "section" ? sectionTarget() : commandTarget()) : null;
+  return drag.x >= box.left && drag.x <= box.right && drag.y >= box.top - slack && drag.y <= box.bottom + slack;
+}
+
+function trackSection() {
+  const top = drag.y - drag.grabY;
+  drag.lift.style.transform = `translate(${drag.x - drag.grabX}px, ${top}px)`;
+  const body = rectOf(root.querySelector(".hm-body"));
+  // 从卡片上沿往下一点算起，大约是标题的位置
+  const changed = insideCanvas(60)
+    ? drag.sorter.move((drag.x - body.left) / body.width, (top - body.top) / scale + 20)
+    : drag.sorter.leave();
+  if (changed) stage.style.height = `${root.offsetHeight * scale}px`;
+}
+
+function track() {
+  if (drag.kind === "section") return trackSection();
+  drag.ghost.style.transform = `translate(${drag.x + 12}px, ${drag.y + 10}px)`;
+  drag.target = insideCanvas() ? commandTarget() : null;
   for (const card of root.querySelectorAll(".hm-card.drop")) card.classList.remove("drop");
   const line = drag.target?.line;
   drag.line.hidden = !line;
@@ -301,64 +346,6 @@ const rectOf = (node) => node.getBoundingClientRect();
 const middle = (rect) => rect.top + rect.height / 2;
 const distance = (rect, y) => (y < rect.top ? rect.top - y : y > rect.bottom ? y - rect.bottom : 0);
 const nearest = (nodes, measure) => nodes.reduce((best, node) => (best && measure(best) <= measure(node) ? best : node), null);
-
-/** 板块要落在哪：返回移动后的顺序和栏。 */
-function sectionTarget() {
-  const bands = [...root.querySelectorAll(".hm-band")];
-  if (!bands.length) return null;
-  const order = sections.map((section) => section.id).filter((id) => id !== drag.id);
-  const insert = (id, after = 0) => order.splice(order.indexOf(id) + after, 0, drag.id);
-  const body = rectOf(root.querySelector(".hm-body"));
-  const columns = Number(root.dataset.columns);
-  const column = Math.max(0, Math.min(columns - 1, Math.floor(((drag.x - body.left) / body.width) * columns)));
-  const band = nearest(bands, (node) => distance(rectOf(node), drag.y));
-  const cards = [...band.querySelectorAll(".hm-card")].filter((card) => card !== drag.node);
-  const full = drag.node.classList.contains("full");
-  const gap = (Number.parseFloat(getComputedStyle(root).getPropertyValue("--gap")) * scale) / 2;
-
-  if (band.classList.contains("full")) {
-    if (!cards.length) return null; // 就在原位
-    const rect = rectOf(cards[0]);
-    const after = drag.y > middle(rect);
-    insert(cards[0].dataset.id, after ? 1 : 0);
-    const y = after ? rect.bottom + gap : rect.top - gap;
-    const width = body.width / columns;
-    return full
-      ? { order, column: null, line: { x: rect.left, y: y - 2, w: rect.width, h: 4 } }
-      : { order, column, line: { x: body.left + column * width, y: y - 2, w: width, h: 4 } };
-  }
-
-  if (full) {
-    // 跨栏卡片插进多栏区域：上半部分的卡片留在前面，其余接到后面
-    if (!cards.length) return null;
-    const ids = new Set(cards.map((card) => card.dataset.id));
-    const above = new Set(cards.filter((card) => middle(rectOf(card)) < drag.y).map((card) => card.dataset.id));
-    const start = order.findIndex((id) => ids.has(id));
-    const inside = order.filter((id) => ids.has(id));
-    const rest = order.filter((id) => !ids.has(id));
-    rest.splice(start, 0, ...inside.filter((id) => above.has(id)), drag.id, ...inside.filter((id) => !above.has(id)));
-    const area = rectOf(band);
-    const y = above.size === 0 ? area.top - gap : above.size === ids.size ? area.bottom + gap : drag.y;
-    return { order: rest, column: null, line: { x: area.left, y: y - 2, w: area.width, h: 4 } };
-  }
-
-  const columnNode = band.children[column];
-  const area = rectOf(columnNode);
-  const own = cards.filter((card) => card.parentElement === columnNode);
-  const next = own.find((card) => middle(rectOf(card)) > drag.y);
-  let y = area.top;
-  if (next) {
-    insert(next.dataset.id);
-    y = rectOf(next).top - gap;
-  } else if (own.length) {
-    insert(own.at(-1).dataset.id, 1);
-    y = rectOf(own.at(-1)).bottom + gap;
-  } else if (cards.length) {
-    const ids = new Set(cards.map((card) => card.dataset.id));
-    insert(order.findLast((id) => ids.has(id)), 1);
-  } else return null;
-  return { order, column, line: { x: area.left, y: y - 2, w: area.width, h: 4 } };
-}
 
 /** 指令要落在哪：哪个板块、哪条指令之前。 */
 function commandTarget() {
@@ -401,21 +388,44 @@ function commandTarget() {
 
 function finish(commit) {
   if (!drag) return;
-  const { active, target, kind, id, node, controller, timer, scrolling, ghost, line } = drag;
-  clearTimeout(timer);
-  cancelAnimationFrame(scrolling);
-  controller.abort();
+  const done = drag;
+  clearTimeout(done.timer);
+  cancelAnimationFrame(done.scrolling);
+  done.controller.abort();
   drag = null;
-  if (!active) return;
-  ghost.remove();
-  line.remove();
+  if (!done.active) return;
   document.body.classList.remove("dragging");
-  node?.classList.remove("dragging");
-  for (const card of root.querySelectorAll(".hm-card.drop")) card.classList.remove("drop");
   // 松手后浏览器还会补发一次 click，不能当成点击
   suppressClick = true;
   setTimeout(() => (suppressClick = false), 0);
-  if (!commit || !target) return;
-  if (kind === "section") moveSection(id, target.order, target.column);
-  else moveCommand(id, target.section, target.before);
+  if (done.kind === "section") dropSection(done, commit);
+  else {
+    done.ghost.remove();
+    done.line.remove();
+    done.node?.classList.remove("dragging");
+    for (const card of root.querySelectorAll(".hm-card.drop")) card.classList.remove("drop");
+    if (commit && done.target) moveCommand(done.id, done.target.section, done.target.before);
+  }
+  if (done.stale) relayout();
+}
+
+function dropSection({ id, node, lift, sorter }, commit) {
+  root.classList.remove("sorting");
+  const moved = commit && sorter.result();
+  if (!moved) {
+    sorter.restore();
+    stage.style.height = `${root.offsetHeight * scale}px`;
+  }
+  landing = { id, lift };
+  landing.animation = landCard(lift, rectOf(node), scale, endLanding);
+  if (moved) moveSection(id, moved.order, moved.column);
+}
+
+function endLanding() {
+  if (!landing) return;
+  const { id, lift, animation } = landing;
+  landing = null;
+  animation.onfinish = null;
+  lift.remove();
+  cardOf(id)?.classList.remove("dragging");
 }
