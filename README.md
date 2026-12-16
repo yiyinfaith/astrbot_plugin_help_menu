@@ -53,7 +53,7 @@
 | 配置 | 默认值 | 说明 |
 | --- | --- | --- |
 | `enable_llm_tool` | 开 | 允许大模型调用 `send_help_menu` 发图 |
-| `image.format` | `auto` | 图片格式。`auto` 优先用 PNG，超过 4 MB 时改用 JPEG；也可以固定为 `png`、`webp` 或 `jpeg` |
+| `image.format` | `auto` | 图片格式。`auto` 优先用 PNG，图片很大时（约 4 MB 以上）改用 JPEG；也可以固定为 `png`、`webp` 或 `jpeg` |
 | `image.scale` | `2` | 清晰度倍率，1～3。指令很多时会自动缩小，图片不超过 3200 万像素 |
 | `image.quality` | `90` | WebP 和 JPEG 的压缩质量，50～100 |
 | `image.engine` | `auto` | `auto` 先用本机 Chromium，失败时改用文转图；`browser` 只用本机；`t2i` 只用文转图 |

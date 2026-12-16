@@ -13,7 +13,7 @@
       "format": {
         "type": "string",
         "description": "图片格式",
-        "hint": "“自动”优先用 PNG，超过 4 MB 时改用 JPEG，各平台都能显示。WebP 体积最小，但 QQ 官方机器人、企业微信等平台不支持。",
+        "hint": "“自动”优先用 PNG，图片很大时（约 4 MB 以上）改用 JPEG，各平台都能显示。WebP 体积最小，但 QQ 官方机器人、企业微信等平台不支持。",
         "default": "auto",
         "options": ["auto", "png", "webp", "jpeg"],
         "labels": ["自动", "PNG", "WebP", "JPEG"]

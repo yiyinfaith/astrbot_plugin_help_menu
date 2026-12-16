@@ -7,7 +7,9 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
+import math
 import re
 import shutil
 import sys
@@ -30,8 +32,9 @@ STRIP_HEIGHT = 1800
 MAX_SIDE = 16_000
 # 指令特别多时限制总像素，避免图片有十几 MB、发送很慢
 MAX_PIXELS = 32_000_000
-# 格式选「自动」时，PNG 超过这个大小就改用 JPEG
+# 格式选「自动」时，PNG 超过这个大小就改用 JPEG；像素很多时肯定会超过，不必先压一遍
 AUTO_PNG_BYTES = 4 * 1024 * 1024
+AUTO_PNG_PIXELS = 20_000_000
 # 文转图页面的底色，用来判断画布边界
 T2I_MARGIN = "#ff00fe"
 _MIME = {
@@ -195,7 +198,6 @@ class Renderer:
         try:
             context = await browser.new_context(
                 viewport={"width": 1600, "height": STRIP_HEIGHT},
-                device_scale_factor=scale,
                 color_scheme="light",
                 service_workers="block",
             )
@@ -213,8 +215,9 @@ class Renderer:
                 raise RenderError(info["error"])
             if not info["fontOk"]:
                 self._logger.warning("[帮助菜单] 上传的字体无法使用，已改用默认字体")
-            await page.set_viewport_size({"width": info["width"], "height": STRIP_HEIGHT})
-            return await self._capture(page, info["width"], info["height"], scale)
+            width, height = info["width"], info["height"]
+            await page.set_viewport_size({"width": width, "height": STRIP_HEIGHT})
+            return await self._capture(page, width, height, fit_scale(width, height, scale))
         finally:
             if context is not None:
                 try:
@@ -245,22 +248,20 @@ class Renderer:
     async def _capture(self, page: Any, width: int, height: int, scale: float) -> Image.Image:
         """分段截图再拼起来：一次截太长会超过浏览器的纹理上限，后半截变空白。"""
         result = Image.new("RGB", (round(width * scale), round(height * scale)))
-        top = 0
-        while top < height:
-            part = min(STRIP_HEIGHT, height - top)
-            # 固定页面高度，保证每一段都能滚到准确的位置
-            offset = await page.evaluate(
-                "(top) => { document.body.style.paddingBottom = '2000px'; window.scrollTo(0, top); return window.scrollY; }",
-                top,
-            )
-            shot = await page.screenshot(
-                type="png",
-                clip={"x": 0, "y": top - offset, "width": width, "height": part},
-                animations="disabled",
-            )
-            with Image.open(BytesIO(shot)) as strip:
+        cdp = await page.context.new_cdp_session(page)
+
+        def paste(shot: str, top: int) -> None:
+            with Image.open(BytesIO(base64.b64decode(shot))) as strip:
                 result.paste(strip.convert("RGB"), (0, round(top * scale)))
-            top += part
+
+        # 加长页面，保证每一段都能滚到准确的位置
+        await page.evaluate("document.body.style.paddingBottom = '2000px'")
+        for top in range(0, height, STRIP_HEIGHT):
+            await page.evaluate("(top) => window.scrollTo(0, top)", top)
+            # clip 以整个页面为坐标，scale 是真正按这个倍率绘制，不是放大；optimizeForSpeed 只影响中间图片的压缩率
+            clip = {"x": 0, "y": top, "width": width, "height": min(STRIP_HEIGHT, height - top), "scale": scale}
+            shot = await cdp.send("Page.captureScreenshot", {"format": "png", "clip": clip, "optimizeForSpeed": True})
+            await asyncio.to_thread(paste, shot["data"], top)
         return result
 
     async def _with_t2i(self, payload: dict[str, Any]) -> Image.Image:
@@ -295,6 +296,12 @@ def standalone_html(data: dict[str, Any]) -> str:
     )
 
 
+def fit_scale(width: int, height: int, scale: float) -> float:
+    """不超过像素上限的最大倍率，取 0.05 的整数倍，让分段的接缝落在整数像素上。"""
+    limit = min(MAX_SIDE / max(width, height), (MAX_PIXELS / (width * height)) ** 0.5)
+    return scale if limit >= scale else max(0.05, math.floor(limit * 20) / 20)
+
+
 def trim(image: Image.Image) -> Image.Image:
     """服务端窗口可能比画布大，裁掉右侧和底部露出来的页面底色。"""
     margin = Image.new("RGB", image.size, T2I_MARGIN)
@@ -308,9 +315,9 @@ def encode(image: Image.Image, output: dict[str, Any]) -> tuple[bytes, str]:
         size = (max(1, round(image.width * ratio)), max(1, round(image.height * ratio)))
         image = image.resize(size, Image.Resampling.LANCZOS)
     kind = output["format"]
-    if kind in ("auto", "png"):
+    if kind == "png" or (kind == "auto" and image.width * image.height <= AUTO_PNG_PIXELS):
         buffer = BytesIO()
-        image.save(buffer, "PNG", compress_level=7)
+        image.save(buffer, "PNG", compress_level=6)
         if kind == "png" or buffer.tell() <= AUTO_PNG_BYTES:
             return buffer.getvalue(), "png"
     buffer = BytesIO()
