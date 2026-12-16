@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 
 import aiohttp
 import pytest
@@ -18,6 +19,7 @@ async def test_cache_hit_and_invalidation(menu):
     first = await menu.image()
     assert await menu.image() == first
     assert len(menu.renderer.calls) == 1
+    os.utime(first, (1, 1))  # 保证它比后面的图旧
 
     menu.fake_scan["plugins"][0]["commands"].append(command("weather/new", "新指令"))
     second = await menu.image()
