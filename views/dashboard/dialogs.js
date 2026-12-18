@@ -171,6 +171,8 @@ export async function editSection(id = "") {
     title: id ? "编辑板块" : "新建板块",
     width: 520,
     body: [
+      // 只在编辑器里看，方便认出改过标题的板块，不画进图里
+      id.startsWith("plugin:") && field("所属插件", h("div", { class: "readonly" }, id.slice("plugin:".length))),
       field("标题", title),
       field("副标题", subtitle),
       field("图标", iconPicker(values.icon, section?.title || "", plugin, (value) => (values.icon = value))),

@@ -872,6 +872,16 @@ body.dragging * {
   color: var(--muted);
 }
 
+.readonly {
+  min-height: 40px;
+  padding: 9px 14px;
+  border-radius: var(--r-control);
+  background: var(--hover);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
 .field .select {
   width: 100%;
 }
