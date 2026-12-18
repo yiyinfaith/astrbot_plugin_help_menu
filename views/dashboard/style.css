@@ -886,6 +886,63 @@ body.dragging * {
   width: 100%;
 }
 
+.tidy {
+  display: grid;
+  gap: 16px;
+}
+
+.tidy-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.tidy-head .btn {
+  flex: none;
+}
+
+.options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 2px 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.options legend {
+  padding: 0 0 4px;
+  font-weight: 600;
+}
+
+.option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px;
+  border-radius: var(--r-control);
+  cursor: pointer;
+}
+
+.option:hover {
+  background: var(--hover);
+}
+
+.option input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+
+.option .muted {
+  display: block;
+  font-size: 13px;
+}
+
 .inline-switch {
   display: flex;
   align-items: center;

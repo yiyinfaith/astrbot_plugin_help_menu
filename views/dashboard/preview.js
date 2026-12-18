@@ -159,6 +159,24 @@ export function revealSection(id) {
   });
 }
 
+/** 在看不见的地方各画一遍一栏宽和跨栏的卡片，量出高度，给自动排版用。 */
+export function measureCards(layout) {
+  const { scan, assets, prefix, version } = state;
+  const result = new Map();
+  for (const span of ["normal", "full"]) {
+    const copy = { ...layout, sections: layout.sections.map((section) => ({ ...section, span, column: null })) };
+    const canvas = createCanvas({ scan, layout: copy, assets, prefix, version });
+    const holder = h("div", { style: "position:absolute;left:0;top:0;visibility:hidden;pointer-events:none" }, canvas.root);
+    shadow.append(holder);
+    arrange(canvas.root);
+    // 补齐底边会拉高最后一张，量之前去掉
+    for (const column of canvas.root.querySelectorAll(".level")) column.classList.remove("level");
+    for (const card of canvas.root.hmCards) result.set(card.dataset.id, { ...result.get(card.dataset.id), [span]: card.offsetHeight });
+    holder.remove();
+  }
+  return result;
+}
+
 // ---------- 悬停工具 ----------
 
 const toolsNode = h("div", { class: "card-tools", hidden: true });

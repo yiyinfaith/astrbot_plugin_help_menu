@@ -14,8 +14,9 @@ from test_merge import NODE
 pytestmark = pytest.mark.skipif(NODE is None, reason="没有 Node")
 
 
-def test_reset_section():
-    script = ROOT / "tests/editor_reset.mjs"
+@pytest.mark.parametrize("name", ["editor_reset", "editor_tidy"])
+def test_editor(name):
+    script = ROOT / f"tests/{name}.mjs"
     store = (ROOT / "views/dashboard/store.js").as_uri()
     done = subprocess.run([NODE, str(script), store], input=json.dumps(default_layout()).encode(), capture_output=True, check=False)
     assert done.returncode == 0, done.stderr.decode() + done.stdout.decode()

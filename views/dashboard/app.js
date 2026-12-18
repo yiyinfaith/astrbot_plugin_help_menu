@@ -1,10 +1,10 @@
 // 页面入口：载入数据、左侧导航、顶部工具栏、保存与导入导出
 
 import { bridge, pickFile } from "./bridge.js";
-import { askRemoveSection, askResetSection, editCommand, editSection } from "./dialogs.js";
+import { askRemoveSection, askResetSection, askTidy, editCommand, editSection } from "./dialogs.js";
 import { bannerPanel, commandsPanel, lookPanel, sectionsPanel } from "./panels.js";
-import { mountPreview, schedule, zoomBy } from "./preview.js";
-import { autoArrange, canRedo, canUndo, isDirty, load, onChange, redo, replace, resetAll, state, undo } from "./store.js";
+import { measureCards, mountPreview, schedule, zoomBy } from "./preview.js";
+import { canRedo, canUndo, isDirty, load, onChange, redo, replace, state, tidy, undo } from "./store.js";
 import { button, busy, dialog, h, icon, toast, toggle } from "./ui.js";
 
 const PANELS = [
@@ -54,7 +54,7 @@ function drawPanel() {
 const tools = {
   undo: button("", { iconName: "undo", title: "撤销（Ctrl+Z）", onclick: undo }),
   redo: button("", { iconName: "redo", title: "重做（Ctrl+Y）", onclick: redo }),
-  auto: button("自动排版", { iconName: "magic", title: "恢复自动排版或默认设置", onclick: askReset }),
+  auto: button("自动排版", { iconName: "magic", title: "重新排版或恢复默认设置", onclick: autoLayout }),
   import: button("导入", { iconName: "upload", title: "导入别人分享的排版文件", onclick: () => busy(tools.import, importLayout) }),
   export: button("导出", { iconName: "download", title: "把排版导出为一个文件", onclick: () => busy(tools.export, exportLayout) }),
   image: button("成图", { iconName: "picture", title: "查看实际发送的图片", onclick: () => busy(tools.image, showImage) }),
@@ -102,22 +102,10 @@ async function waitImage() {
   }
 }
 
-async function askReset() {
-  const choice = await dialog({
-    title: "恢复自动排版",
-    body: [
-      h("p", {}, "“只恢复排版”会清除板块的顺序、分栏、归类和自建板块，保留指令文案、隐藏设置、自定义指令和外观。"),
-      h("p", {}, "“全部恢复默认”会清除所有修改，包括外观和自定义指令。"),
-      h("p", { class: "muted" }, "两种操作都可以撤销，点保存后才会生效。"),
-    ],
-    actions: [
-      { label: "取消", value: null },
-      { label: "全部恢复默认", value: "all", kind: "text-danger" },
-      { label: "只恢复排版", value: "layout", kind: "primary" },
-    ],
-  });
-  if (choice === "layout") autoArrange();
-  else if (choice === "all") resetAll();
+async function autoLayout() {
+  const picks = await askTidy();
+  if (!picks) return;
+  toast(tidy(picks, measureCards) ? "已按勾选的内容调整，确认效果后点保存" : "勾选的内容已经是最佳状态，没有变化");
 }
 
 async function exportLayout() {

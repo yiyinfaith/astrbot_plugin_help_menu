@@ -1,6 +1,7 @@
 // 编辑器状态：正在编辑的排版、撤销记录，以及对排版的各种修改
 
 import { MISC, collectEntries, gridSize, resolve } from "./canvas/resolve.js";
+import { bestPlan } from "./packing.js";
 
 export const state = {
   scan: { plugins: [] },
@@ -97,7 +98,7 @@ export function edit(change, key = "") {
   notify(key || "edit");
 }
 
-/** 整份替换（导入、恢复默认），可以撤销。 */
+/** 整份替换（导入、自动排版），可以撤销。 */
 export function replace(layout) {
   undoStack.push(JSON.stringify(state.layout));
   redoStack = [];
@@ -238,13 +239,134 @@ export function removeSection(id) {
   });
 }
 
-/** 恢复自动排版：清掉顺序、分栏和归类，保留文案、隐藏名单、自定义指令和外观。 */
-export function autoArrange() {
-  edit((layout) => {
-    layout.sections = [];
-    layout.theme.columns = 0;
+// 自动排版时可以分别勾选的内容。前两项重新计算，其余恢复默认
+const RESETS = {
+  customCommands(layout) {
+    layout.custom_commands = [];
+    layout.hidden_commands = layout.hidden_commands.filter((ref) => !ref.startsWith("custom:"));
+    for (const section of layout.sections) section.commands = section.commands.filter((ref) => !ref.startsWith("custom:"));
+  },
+  texts(layout) {
+    layout.command_overrides = {};
+  },
+  visibility(layout) {
+    layout.hidden_commands = [];
+    layout.shown_commands = [];
+    layout.hidden_plugins = [];
+    layout.theme.show_admin = state.defaults.theme.show_admin;
+  },
+  look(layout) {
+    const { columns, width, show_admin } = layout.theme; // 这几项归「分栏」和「显示与隐藏」管
+    layout.theme = { ...clone(state.defaults.theme), columns, width, show_admin };
+  },
+  banner(layout) {
+    layout.header = clone(state.defaults.header);
+  },
+  customSections(layout) {
+    layout.sections = layout.sections.filter((section) => !section.id.startsWith("custom:"));
     for (const item of layout.custom_commands) if (item.section.startsWith("custom:")) item.section = MISC;
-  });
+  },
+  grouping(layout) {
+    const all = collectEntries(state.scan, layout);
+    for (const section of layout.sections) {
+      if (section.id.startsWith("custom:")) continue; // 自建板块里的指令就是它的内容，由「自建板块」管
+      const own = (ref) => (all.has(ref) ? all.get(ref).home === section.id : section.id === `plugin:${ref.split("/")[0]}`);
+      section.commands = section.commands.filter(own);
+    }
+  },
+  commandOrder(layout) {
+    const all = collectEntries(state.scan, layout);
+    const rank = new Map([...all.keys()].map((ref, index) => [ref, index]));
+    const { sections } = resolve({ scan: state.scan, layout }, { keepEmpty: true, keepHidden: true });
+    for (const section of layout.sections) {
+      const items = sections.find((item) => item.id === section.id)?.items || [];
+      const missing = section.commands.filter((ref) => !all.has(ref));
+      const guest = (item) => !section.id.startsWith("custom:") && item.home !== section.id;
+      // 只有自己的指令时不用记，跟着插件走；有移进来的指令就排在后面
+      const refs = [...items].sort((a, b) => guest(a) - guest(b) || rank.get(a.ref) - rank.get(b.ref)).map((item) => item.ref);
+      section.commands = items.every((item) => item.home === section.id) ? missing : [...refs, ...missing];
+    }
+  },
+  style(layout) {
+    for (const section of layout.sections)
+      if (!section.id.startsWith("custom:")) Object.assign(section, { title: "", subtitle: "", icon: "", color: null });
+  },
+};
+
+/** 默认的先后：指令多的在前，一样多按插件本来的顺序，空板块和「未分类」在最后。 */
+function sortSections(sections) {
+  const rank = new Map(state.scan.plugins.map((plugin, index) => [`plugin:${plugin.name}`, index]));
+  const last = (section) => (section.items.length ? 0 : 2) + (section.id === MISC ? 1 : 0);
+  return [...sections].sort(
+    (a, b) => last(a) - last(b) || b.items.length - a.items.length || (rank.get(a.id) ?? -1) - (rank.get(b.id) ?? -1),
+  );
+}
+
+const visibleSections = (layout) => resolve({ scan: state.scan, layout }, { keepEmpty: true }).sections;
+
+function replan(layout, picks, measure) {
+  const [order, columns] = [picks.has("order"), picks.has("columns")];
+  const ids = (list) => JSON.stringify(list.map((section) => section.id));
+  let list = visibleSections(layout);
+  if (order) {
+    const sorted = sortSections(list);
+    // 栏不动时把跨栏的放最前面，其余卡片连成一片，各栏才不会被隔断
+    const target = columns ? sorted : [...sorted.filter((section) => section.full), ...sorted.filter((section) => !section.full)];
+    if (!columns && ids(target) === ids(list)) return;
+    list = target;
+  }
+  pin(layout);
+
+  if (columns) {
+    layout.theme.columns = 0;
+    layout.theme.width = state.defaults.theme.width;
+    const grid = resolve({ scan: state.scan, layout }, { keepEmpty: true });
+    const filled = list.filter((section) => section.items.length);
+    const heights = filled.length ? measure(layout) : new Map();
+    const cards = filled.map(({ id, items }) => ({ id, count: items.length, ...heights.get(id) }));
+    const plan = bestPlan(cards, grid.columns, layout.theme.gap, order);
+    if (order) {
+      const byId = new Map(list.map((section) => [section.id, section]));
+      list = [...plan.order.map((id) => byId.get(id)), ...list.filter((section) => !section.items.length)];
+    }
+    for (const section of layout.sections) {
+      section.span = "auto";
+      section.column = plan.columnOf?.get(section.id) ?? null;
+    }
+    // 宽度和自动判断的一样，又不用指定栏，就不固定
+    const natural = visibleSections(layout).every((section) => section.full === plan.wide.has(section.id));
+    if (plan.columnOf || !natural)
+      for (const { id } of filled) find(layout, id).span = plan.wide.has(id) ? "full" : "normal";
+    if (plan.columnOf) Object.assign(layout.theme, { columns: grid.columns, width: Math.min(2400, grid.width) });
+  }
+
+  if (order) {
+    const rank = new Map(list.map((section, index) => [section.id, index]));
+    layout.sections.sort((a, b) => (rank.get(a.id) ?? list.length) - (rank.get(b.id) ?? list.length));
+  }
+  if (picks.has("style")) RESETS.style(layout); // 固定位置时记下的颜色不留
+
+  // 和全自动的结果完全一样就不记，以后增减插件还能自动重排
+  const untouched = layout.sections.every(
+    ({ id, title, subtitle, icon, color, commands }) =>
+      !id.startsWith("custom:") && !title && !subtitle && !icon && typeof color !== "string" && !commands.length,
+  );
+  if (!order || !columns || layout.theme.columns || !untouched) return;
+  const brief = (value) => JSON.stringify(visibleSections(value).map(({ id, color, full }) => [id, color, full]));
+  if (brief(layout) === brief({ ...layout, sections: [] })) layout.sections = [];
+}
+
+/**
+ * 自动排版：只动 picks 里勾选的内容，没勾的保持原样。picks 可以有 order、columns 和 RESETS 里的各项。
+ * measure(layout) 返回每个板块在一栏宽和跨栏时的高度。返回有没有变化。
+ */
+export function tidy(picks, measure) {
+  const layout = clone(state.layout);
+  for (const [name, reset] of Object.entries(RESETS)) if (picks.has(name)) reset(layout);
+  if (picks.has("order") || picks.has("columns")) replan(layout, picks, measure);
+  if (same(layout, state.layout)) return false;
+  replace(layout);
+  return true;
 }
 
 /** 保留板块和归类，只重新分配各栏。 */
@@ -385,9 +507,6 @@ export function removeCommand(ref) {
 
 export const setTheme = (key, value) => edit((layout) => (layout.theme[key] = value), `theme.${key}`);
 export const setHeader = (key, value) => edit((layout) => (layout.header[key] = value), `header.${key}`);
-
-/** 全部恢复默认（可撤销）。 */
-export const resetAll = () => replace(clone(state.defaults));
 
 const newId = () => Math.random().toString(36).slice(2, 10);
 

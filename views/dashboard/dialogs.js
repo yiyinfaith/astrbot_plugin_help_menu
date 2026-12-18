@@ -244,3 +244,82 @@ export async function askResetSection(id) {
         `别的插件移进来的指令回到原处${strays ? "，自定义指令移到「未分类」" : ""}，本插件移出去的指令回到这里。`;
   if (await confirm(`还原「${section.title}」的默认设置？`, `${text}板块位置不变，可以撤销，点保存后才会生效。`, "还原")) resetSection(id);
 }
+
+// ---------- 自动排版 ----------
+
+const TIDY = [
+  [
+    "重新排版",
+    [
+      ["order", "板块顺序", "指令多的排在前面"],
+      ["columns", "分栏", "重新决定栏数、每个板块放哪一栏、哪些跨栏，让图片最矮、底部最齐"],
+    ],
+  ],
+  [
+    "恢复默认",
+    [
+      ["grouping", "指令归类", "移到别的板块里的插件指令回到所属插件"],
+      ["commandOrder", "指令顺序", "板块里的指令按插件原来的顺序排列"],
+      ["customSections", "自建板块", "删除自建板块，里面的插件指令回到所属插件"],
+      ["style", "板块样式", "插件板块的标题、副标题、图标和颜色"],
+      ["texts", "指令文案", "改过的指令名称、别名和说明"],
+      ["visibility", "显示与隐藏", "隐藏或单独打开的指令、关闭的插件"],
+      ["customCommands", "自定义指令", "删除自己新增的指令"],
+      ["look", "外观", "主题、间距、字体、颜色和背景图，不含栏数"],
+      ["banner", "横幅", "标题、徽章、图片和颜色"],
+    ],
+  ],
+];
+const TIDY_KEYS = TIDY.flatMap(([, items]) => items.map(([key]) => key));
+let lastPicks = ["order", "columns"]; // 记住上次的选择，刷新页面后还原
+
+/** 选择自动排版要动哪些内容，返回勾选的集合，取消返回 null。 */
+export async function askTidy() {
+  const picks = new Set(lastPicks);
+  const boxes = new Map();
+  const sync = () => {
+    for (const [key, box] of boxes) box.checked = picks.has(key);
+    all.textContent = picks.size === TIDY_KEYS.length ? "全不选" : "全选";
+    const apply = body.closest(".dialog")?.querySelector(".dialog-actions .primary");
+    if (apply) apply.disabled = !picks.size;
+  };
+  const all = h("button", {
+    type: "button",
+    class: "btn text small",
+    onclick: () => {
+      const full = picks.size === TIDY_KEYS.length;
+      for (const key of TIDY_KEYS) full ? picks.delete(key) : picks.add(key);
+      sync();
+    },
+  });
+  const option = ([key, label, hint]) => {
+    const box = h("input", {
+      type: "checkbox",
+      onchange: () => {
+        box.checked ? picks.add(key) : picks.delete(key);
+        sync();
+      },
+    });
+    boxes.set(key, box);
+    return h("label", { class: "option" }, box, h("span", {}, label, h("span", { class: "muted" }, hint)));
+  };
+  const body = h(
+    "div",
+    { class: "tidy" },
+    h("div", { class: "tidy-head" }, h("p", { class: "muted" }, "只调整勾选的内容，没勾的保持原样。可以撤销，点保存后才会生效。"), all),
+    TIDY.map(([title, items]) => h("fieldset", { class: "options" }, h("legend", {}, title), items.map(option))),
+  );
+  sync();
+  const done = await dialog({
+    title: "自动排版",
+    width: 640,
+    body,
+    actions: [
+      { label: "取消", value: false },
+      { label: "开始", value: true, kind: "primary" },
+    ],
+  });
+  if (!done) return null;
+  lastPicks = [...picks];
+  return picks;
+}
