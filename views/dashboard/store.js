@@ -189,6 +189,47 @@ export function addSection(values) {
   return id;
 }
 
+/**
+ * 还原插件板块或「未分类」的默认设置：标题、图标、颜色、宽度、指令顺序，以及本板块指令的文案和显示开关。
+ * 移进来的指令回到原来的板块，移出去的回到这里，放进插件板块的自定义指令移到「未分类」；位置不变。
+ */
+function resetIn(layout, id) {
+  const name = id.startsWith("plugin:") ? id.slice("plugin:".length) : "";
+  const own = new Set(name ? pluginOf(name)?.commands.map((command) => command.ref) : []);
+  for (const item of layout.custom_commands) {
+    if (id === MISC && item.section === MISC) own.add(`custom:${item.id}`);
+    else if (name && item.section === id) item.section = MISC;
+  }
+  for (const section of layout.sections) section.commands = section.commands.filter((ref) => !own.has(ref));
+  for (const ref of own) delete layout.command_overrides[ref];
+  layout.hidden_commands = layout.hidden_commands.filter((ref) => !own.has(ref));
+  layout.shown_commands = layout.shown_commands.filter((ref) => !own.has(ref));
+  if (name) {
+    layout.hidden_plugins = layout.hidden_plugins.filter((item) => item !== name);
+    // 全是管理员指令的插件，还原后不能整块消失
+    const all = collectEntries(state.scan, layout);
+    if (![...own].some((ref) => all.get(ref).visible)) layout.shown_commands.push(...own);
+  }
+  const section = find(layout, id);
+  if (!section) return;
+  Object.assign(section, { title: "", subtitle: "", icon: "", span: "auto", commands: [] });
+  // 固定排版时各板块的颜色是按自动排版的顺序记下的，按当前位置重新分配会和别的板块撞色
+  const fresh = resolve({ scan: state.scan, layout: { ...layout, sections: [] } }).sections.find((item) => item.id === id);
+  if (section.color !== null) section.color = fresh ? fresh.color : null;
+  // 宽度和别的固定下来的板块一样，记成自动判断的结果
+  const auto = resolve({ scan: state.scan, layout }, { keepEmpty: true }).sections.find((item) => item.id === id);
+  if (auto) section.span = auto.full ? "full" : "normal";
+}
+
+/** 板块是不是已经是默认设置。 */
+export function isDefaultSection(id) {
+  const copy = clone(state.layout);
+  resetIn(copy, id);
+  return JSON.stringify(copy) === JSON.stringify(state.layout);
+}
+
+export const resetSection = (id) => edit((layout) => resetIn(layout, id));
+
 /** 删除自定义板块：里面的插件指令回到所属插件，自定义指令归到「未分类」。 */
 export function removeSection(id) {
   edit((layout) => {

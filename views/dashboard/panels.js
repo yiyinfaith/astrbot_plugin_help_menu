@@ -2,7 +2,7 @@
 
 import { bridge, pickFile } from "./bridge.js";
 import { headerArt } from "./canvas/art.js";
-import { askRemoveSection, editCommand, editSection } from "./dialogs.js";
+import { askRemoveSection, askResetSection, editCommand, editSection } from "./dialogs.js";
 import { hideSection, revealSection, startDrag } from "./preview.js";
 import {
   MISC,
@@ -291,6 +291,13 @@ export function sectionsPanel() {
             onclick: () => updateSection(section.id, { span: section.full ? "normal" : "full" }),
           }),
           button("", { iconName: "edit", small: true, title: `编辑 ${section.title}`, onclick: () => editSection(section.id) }),
+          button("", {
+            iconName: "reset",
+            small: true,
+            disabled: section.custom,
+            title: section.custom ? "自建板块没有默认设置" : `还原 ${section.title} 的默认设置`,
+            onclick: () => askResetSection(section.id),
+          }),
           button("", {
             iconName: section.custom ? "trash" : "eyeOff",
             small: true,

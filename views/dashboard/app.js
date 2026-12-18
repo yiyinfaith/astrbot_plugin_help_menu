@@ -1,7 +1,7 @@
 // 页面入口：载入数据、左侧导航、顶部工具栏、保存与导入导出
 
 import { bridge, pickFile } from "./bridge.js";
-import { askRemoveSection, editCommand, editSection } from "./dialogs.js";
+import { askRemoveSection, askResetSection, editCommand, editSection } from "./dialogs.js";
 import { bannerPanel, commandsPanel, lookPanel, sectionsPanel } from "./panels.js";
 import { mountPreview, schedule, zoomBy } from "./preview.js";
 import { autoArrange, canRedo, canUndo, isDirty, load, onChange, redo, replace, resetAll, state, undo } from "./store.js";
@@ -218,6 +218,7 @@ async function start() {
     editCommand,
     editSection,
     removeSection: askRemoveSection,
+    resetSection: askResetSection,
     editHeader: () => showPanel("banner"),
     onZoom: (scale) => (zoomText.textContent = `${Math.round(scale * 100)}%`),
     onLayout: drawTools,

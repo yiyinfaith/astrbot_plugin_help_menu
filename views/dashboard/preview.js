@@ -183,6 +183,7 @@ function onHover(event) {
   toolsNode.replaceChildren(
     ...[
       button("", { iconName: "edit", title: "编辑板块", small: true, onclick: () => handlers.editSection(id) }),
+      !section.custom && button("", { iconName: "reset", title: "还原默认设置", small: true, onclick: () => handlers.resetSection(id) }),
       !single &&
         button("", {
           iconName: full ? "narrow" : "wide",

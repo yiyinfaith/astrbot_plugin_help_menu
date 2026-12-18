@@ -8,9 +8,11 @@ import {
   addSection,
   current,
   entries,
+  isDefaultSection,
   pluginOf,
   removeCommand,
   removeSection,
+  resetSection,
   sectionChoices,
   sectionOf,
   setVisible,
@@ -192,11 +194,13 @@ export async function editSection(id = "") {
     ],
     actions: [
       section?.custom && { label: "删除", value: "remove", kind: "text-danger" },
+      section && !section.custom && { label: "还原默认", value: "reset", kind: "text-danger" },
       { label: "取消", value: null },
       { label: id ? "确定" : "新建", value: "save", kind: "primary" },
     ].filter(Boolean),
   });
   if (result === "remove") return askRemoveSection(id);
+  if (result === "reset") return askResetSection(id);
   if (result !== "save") return;
   const text = title.value.replace(/\s+/g, " ").trim();
   const copy = { title: text === fallback ? "" : text, subtitle: subtitle.value.replace(/\s+/g, " ").trim() };
@@ -216,4 +220,18 @@ export async function askRemoveSection(id) {
     ? "里面的插件指令会回到所属插件的板块，自定义指令会移到「未分类」。"
     : "这个板块里没有指令。";
   if (await confirm(`删除板块「${section.title}」？`, text, "删除", true)) removeSection(id);
+}
+
+/** 还原插件板块或「未分类」的默认设置，自建板块没有默认设置。 */
+export async function askResetSection(id) {
+  const section = current().sections.find((item) => item.id === id);
+  if (!section || section.custom) return;
+  if (isDefaultSection(id)) return toast(`「${section.title}」已经是默认设置`);
+  const strays = id !== MISC && state.layout.custom_commands.some((item) => item.section === id);
+  const text =
+    id === MISC
+      ? "标题、图标、颜色、宽度和指令顺序恢复原样，隐藏的自定义指令重新显示，移进来的插件指令回到所属插件。"
+      : "标题、图标、颜色、宽度和指令顺序恢复原样，改过的指令名称、别名、说明和显示开关也一起还原；" +
+        `别的插件移进来的指令回到原处${strays ? "，自定义指令移到「未分类」" : ""}，本插件移出去的指令回到这里。`;
+  if (await confirm(`还原「${section.title}」的默认设置？`, `${text}板块位置不变，可以撤销，点保存后才会生效。`, "还原")) resetSection(id);
 }
