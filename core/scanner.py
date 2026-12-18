@@ -77,7 +77,10 @@ def _is_admin(handler: Any) -> bool:
 
 
 def scan(context: Any, logger: Any) -> dict[str, Any]:
-    """返回 {"plugins": [{name, title, logo, commands: [{ref, name, aliases, desc, admin}]}]}。"""
+    """返回 {"plugins": [{name, title, folder, logo, commands: [{ref, name, aliases, desc, admin}]}]}。
+
+    folder 是插件目录名，只给编辑器看，不发给文转图服务。
+    """
     stars: dict[str, Any] = {}
     for star in context.get_all_stars():
         if star.activated and star.name and star.module_path and star.name != SELF_NAME:
@@ -113,6 +116,7 @@ def scan(context: Any, logger: Any) -> dict[str, Any]:
         {
             "name": stars[module_path].name,
             "title": plugin_title(stars[module_path].name, stars[module_path].display_name),
+            "folder": getattr(stars[module_path], "root_dir_name", None) or stars[module_path].name,
             "logo": logo_key(getattr(stars[module_path], "logo_path", None)),
             "commands": items,
         }

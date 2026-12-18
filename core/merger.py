@@ -62,7 +62,7 @@ def compact(scan: dict[str, Any], layout: dict[str, Any]) -> tuple[dict[str, Any
         section = f"plugin:{plugin['name']}"
         if visible[plugin["name"]] or section in used:
             logo = plugin["logo"] if theme["icon_style"] == "logo" or section in wants_logo else ""
-            plugins.append({**plugin, "logo": logo, "commands": visible[plugin["name"]]})
+            plugins.append({"name": plugin["name"], "title": plugin["title"], "logo": logo, "commands": visible[plugin["name"]]})
     slim = {
         **layout,
         "sections": [{**x, "commands": [ref for ref in x["commands"] if ref in refs]} for x in layout["sections"]],

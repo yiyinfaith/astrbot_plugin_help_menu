@@ -161,3 +161,11 @@ def test_auto_width(count):
 def test_empty():
     assert resolve({"plugins": []})["sections"] == []
     assert "没有" in text_menu({"plugins": []}, normalize_layout({"sections": []})[0])
+
+
+def test_folder_is_not_sent_to_renderer():
+    scan = make_scan()
+    for item in scan["plugins"]:
+        item["folder"] = f"astrbot_plugin_{item['name']}"
+    slim, _ = compact(scan, normalize_layout({"sections": []})[0])
+    assert slim["plugins"] and all("folder" not in item for item in slim["plugins"])

@@ -156,6 +156,13 @@ function colorPicker(value, onchange) {
   return row;
 }
 
+/** 插件展示名，括号里是目录名，例如「多模态处理器（astrbot_plugin_multimodal_processor）」。 */
+function ownerLabel(name) {
+  const plugin = pluginOf(name);
+  const folder = plugin?.folder || name;
+  return plugin && plugin.title !== folder ? `${plugin.title}（${folder}）` : folder;
+}
+
 /** id 为空时新建板块。 */
 export async function editSection(id = "") {
   const section = id ? current().sections.find((item) => item.id === id) : null;
@@ -172,7 +179,7 @@ export async function editSection(id = "") {
     width: 520,
     body: [
       // 只在编辑器里看，方便认出改过标题的板块，不画进图里
-      id.startsWith("plugin:") && field("所属插件", h("div", { class: "readonly" }, id.slice("plugin:".length))),
+      id.startsWith("plugin:") && field("所属插件", h("div", { class: "readonly" }, ownerLabel(id.slice("plugin:".length)))),
       field("标题", title),
       field("副标题", subtitle),
       field("图标", iconPicker(values.icon, section?.title || "", plugin, (value) => (values.icon = value))),

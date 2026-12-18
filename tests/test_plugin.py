@@ -102,6 +102,8 @@ def test_scan_follows_plugin_and_command_state():
     finally:
         handler.enabled = True
     assert scan(star(display_name=None))[0]["title"] == "demo"
+    assert scan(star())[0]["folder"] == "astrbot_plugin_demo"
+    assert scan(star(name="demo", root_dir_name="astrbot_plugin_demo"))[0]["folder"] == "astrbot_plugin_demo"
 
 
 class FakeEvent:
