@@ -940,9 +940,6 @@ body.dragging * {
 
 .option .muted {
   display: block;
-}
-
-.tidy .muted {
   font-size: 13px;
 }
 

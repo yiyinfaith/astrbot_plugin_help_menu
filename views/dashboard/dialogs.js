@@ -306,7 +306,7 @@ export async function askTidy() {
   const body = h(
     "div",
     { class: "tidy" },
-    h("div", { class: "tidy-head" }, h("p", { class: "muted" }, "只调整勾选的内容，没勾的保持原样。可以撤销，点保存后才会生效。"), all),
+    h("div", { class: "tidy-head" }, h("p", {}, "只调整勾选的内容，没勾的保持原样。可以撤销，点保存后才会生效。"), all),
     TIDY.map(([title, items]) => h("fieldset", { class: "options" }, h("legend", {}, title), items.map(option))),
   );
   sync();
