@@ -142,3 +142,13 @@ def test_fonts_are_cut_to_used_characters(tmp_path, caplog):
 def test_payload_is_json_safe():
     assert json.loads(module.script_json({"a": "</script>\u2028"})) == {"a": "</script>\u2028"}
     assert "<" not in module.script_json("</script>")
+
+
+async def test_image_too_big_to_open_steps_down(tmp_path, monkeypatch):
+    monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 1000)
+    huge = picture("white", (50, 60))
+    service = Service(tmp_path, huge, picture("white", (20, 20)))
+    await draw(tmp_path, service)
+    assert [x["device_scale_factor_level"] for x in service.requests] == ["ultra", "high"]
+    with pytest.raises(module.RenderError, match="图片太大"):
+        await draw(tmp_path, Service(tmp_path, huge, huge, huge))

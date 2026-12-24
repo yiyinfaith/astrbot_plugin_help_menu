@@ -6,6 +6,7 @@ import asyncio
 import time
 from collections import deque
 from collections.abc import Awaitable, Callable
+from io import BytesIO
 from pathlib import Path
 from typing import Any
 
@@ -123,6 +124,8 @@ class HelpMenu:
         total = sum(len(plugin["commands"]) for plugin in payload["scan"]["plugins"]) + len(payload["layout"]["custom_commands"])
         try:
             data, suffix = await self.renderer.render(payload, self.output, font, total)
+            path = self.cache_dir / f"help-{key}.{suffix}"
+            await asyncio.to_thread(write_atomic, path, data)
         except Exception as exc:
             self._failed = (key, time.monotonic(), exc)
             self._retry_later()
@@ -130,8 +133,6 @@ class HelpMenu:
             raise
         self._failed = None
         self._retries = 0
-        path = self.cache_dir / f"help-{key}.{suffix}"
-        await asyncio.to_thread(write_atomic, path, data)
         for old in self.cache_dir.glob("help-*"):
             if old != path:
                 old.unlink(missing_ok=True)
@@ -157,7 +158,8 @@ class HelpMenu:
             if not force:
                 if path := self._find(key):
                     return path
-                if self._failed and self._failed[0] == key and time.monotonic() - self._failed[1] < RETRY_AFTER:
+                retrying = self._running() and self._job_key == key
+                if not retrying and self._failed and self._failed[0] == key and time.monotonic() - self._failed[1] < RETRY_AFTER:
                     raise self._failed[2]
             job = self._start(snapshot)
             force = False
@@ -237,8 +239,12 @@ class HelpMenu:
         self.assets.prune(keep)
         self._retries = 0
         snapshot = self._snapshot()
-        if not self._closed and not self._find(snapshot[2]):
+        if self._closed:
+            return warnings
+        if not self._find(snapshot[2]):
             self._start(snapshot)
+        elif self._running() and self._job_key != snapshot[2]:
+            self._job.cancel()  # 改回了原样：过时的图画完会把现在这张换掉
         return warnings
 
     def text(self) -> str:
@@ -259,7 +265,7 @@ def _quality(value: Any) -> int:
         return 90
 
 
-def image_info(path: Path) -> dict[str, Any]:
-    with Image.open(path) as image:
+def image_info(content: bytes) -> dict[str, Any]:
+    with Image.open(BytesIO(content)) as image:
         width, height = image.size
-    return {"width": width, "height": height, "size": path.stat().st_size}
+    return {"width": width, "height": height, "size": len(content)}

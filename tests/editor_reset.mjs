@@ -84,3 +84,21 @@ assert(J(colors) === J([2, 0, 1]), "colors kept distinct: " + J(colors));
 S.updateSection("plugin:c", { title: "x" });
 S.resetSection("plugin:c");
 assert(S.state.layout.sections.find((s) => s.id === "plugin:c").column === 1, "column kept");
+
+// 6. 栏数自动、但保存过板块：没改过的仍算默认
+fresh();
+S.load({ ...JSON.parse(J(defaults)), sections: ["a", "b", "c"].map((name) => ({ id: `plugin:${name}`, title: "", subtitle: "", icon: "", color: null, span: "auto", column: null, commands: [] })) });
+assert(S.isDefaultSection("plugin:a"), "saved but untouched section is default");
+S.updateSection("plugin:a", { span: "full" });
+S.resetSection("plugin:a");
+assert(S.state.layout.sections[0].span === "auto" && S.isDefaultSection("plugin:a"), "width back to automatic");
+
+// 7. 指令放回原处不算修改；一次编辑只要撤销一次
+fresh();
+S.moveCommand("a:c1", "plugin:a", "a:c2");
+S.moveCommand("a:c5", "plugin:a");
+assert(!S.canUndo() && !S.state.layout.sections.length, "dropping in place changes nothing");
+S.updateCommand("a:c1", { name: "new", aliases: [], desc: "d" }, "plugin:b", false);
+assert(!S.entries().get("a:c1").visible && S.sectionOf("a:c1") === "plugin:b", "edited in one go");
+S.undo();
+assert(!S.canUndo() && S.entries().get("a:c1").visible && S.sectionOf("a:c1") === "plugin:a", "undone in one go");

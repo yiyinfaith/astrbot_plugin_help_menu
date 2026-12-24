@@ -93,12 +93,13 @@ class Api:
         return {"layout": self._menu.layout, "warnings": warnings}
 
     async def render(self, _: Call) -> dict[str, Any]:
-        return image_info(await self._menu.image())
+        _, content = await self._menu.read()
+        return image_info(content)
 
     async def current(self, _: Call) -> dict[str, Any]:
         path, content = await self._menu.read()
         mime = "image/png" if path.suffix == ".png" else "image/jpeg"
-        return {"url": f"data:{mime};base64,{base64.b64encode(content).decode()}", **image_info(path)}
+        return {"url": f"data:{mime};base64,{base64.b64encode(content).decode()}", **image_info(content)}
 
     # ---------- 导入导出 ----------
 

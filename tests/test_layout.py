@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import json
 import os
+from io import BytesIO
 
 import pytest
+from PIL import Image
 
 from astrbot_plugin_help_menu.core.schema import (
     LayoutError,
@@ -174,3 +176,20 @@ def test_uploads_are_checked(tmp_path):
     for name in ("../layout.json", "..\\a.ttf", "/etc/a.ttf", ".a.ttf", None, 3):
         assert fonts.path(name) is None
         assert fonts.remove(name) is False
+
+
+def test_phone_photo_with_second_picture(tmp_path):
+    output = BytesIO()
+    photo = Image.new("RGB", (60, 40), "red")
+    photo.save(output, "MPO", save_all=True, append_images=[photo])
+    assets = AssetStore(tmp_path)
+    assert assets.path(assets.add(output.getvalue()))
+
+
+def test_uploading_an_old_picture_again_keeps_it(tmp_path):
+    assets = AssetStore(tmp_path)
+    name = assets.add(png())
+    os.utime(assets.path(name), (0, 0))
+    assert assets.add(png()) == name
+    assets.prune(set())
+    assert assets.path(name)

@@ -15,7 +15,6 @@ import {
   resetSection,
   sectionChoices,
   sectionOf,
-  setVisible,
   state,
   updateCommand,
   updateSection,
@@ -84,8 +83,7 @@ export async function editCommand(ref = "", defaultSection = MISC) {
   };
   if (!values.name) return toast("指令不能为空", "error");
   if (!ref) return void addCommand(values, target);
-  updateCommand(ref, values, target);
-  if (visible !== entry.visible) setVisible(ref, visible);
+  updateCommand(ref, values, target, visible);
 }
 
 // ---------- 板块 ----------

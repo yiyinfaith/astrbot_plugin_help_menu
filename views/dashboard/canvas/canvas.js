@@ -289,9 +289,12 @@ export function createCanvas(payload, options = {}) {
 
 export const CUSTOM_FONT = "HM Custom";
 let loadedFont = { key: "", face: null };
+let fontTurn = 0;
 
 /** 加载用户上传的字体；source 为地址或 ArrayBuffer。加载失败时回到默认字体。 */
 export async function useFont(key, source) {
+  fontTurn += 1;
+  const turn = fontTurn;
   if (loadedFont.key === key) return true;
   if (loadedFont.face) document.fonts.delete(loadedFont.face);
   loadedFont = { key: "", face: null };
@@ -300,8 +303,9 @@ export async function useFont(key, source) {
   try {
     await face.load();
   } catch {
-    return false;
+    return turn !== fontTurn;
   }
+  if (turn !== fontTurn) return true; // 加载期间又换了别的字体
   document.fonts.add(face);
   loadedFont = { key, face };
   return true;

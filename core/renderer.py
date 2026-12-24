@@ -75,6 +75,8 @@ def inspect(data: bytes) -> tuple[str, int]:
             side = max(image.size)
             image.draft("RGB", (image.width // 8, image.height // 8))
             extremes = image.convert("RGB").getextrema()
+    except Image.DecompressionBombError:
+        return "", MAX_SIDE + 1  # 像素多到 Pillow 不肯打开，按太大处理，降一档重画
     except Exception as exc:
         raise RenderError("文转图服务返回的不是图片") from exc
     # 看整张图而不是一个点：用户自己选的背景色也可能接近这个颜色
@@ -114,6 +116,8 @@ class Renderer:
         while True:
             data = await self._request(html, {**options, "device_scale_factor_level": level})
             suffix, side = await asyncio.to_thread(inspect, data)
+            if not suffix and level == "normal":
+                raise RenderError("图片太大，请增加栏数或减少显示的指令")
             if (side <= MAX_SIDE and len(data) <= MAX_BYTES) or level == "normal":
                 return await asyncio.to_thread(trim, data, round(width * LEVELS[level]), output["quality"]), suffix
             level = "normal" if level == "high" else "high"

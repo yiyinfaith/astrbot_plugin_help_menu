@@ -15,6 +15,7 @@ export const state = {
 };
 
 const HISTORY_LIMIT = 60;
+const MAX_WIDTH = 2400; // 固定栏数时画布宽度的上限，和 schema.py 一致
 const listeners = new Set();
 let savedText = "";
 let savedLook = "";
@@ -151,7 +152,7 @@ function pin(layout) {
   if (!layout.theme.columns) {
     // 位置固定后栏数也要固定，否则指令一多栏数变了，排好的位置就乱了
     layout.theme.columns = columns;
-    layout.theme.width = width;
+    layout.theme.width = Math.min(MAX_WIDTH, width);
   }
 }
 
@@ -215,13 +216,17 @@ function resetIn(layout, id) {
   }
   const section = find(layout, id);
   if (!section) return;
+  const { span } = section;
   Object.assign(section, { title: "", subtitle: "", icon: "", span: "auto", commands: [] });
   // 固定排版时各板块的颜色是按自动排版的顺序记下的，按当前位置重新分配会和别的板块撞色
   const fresh = resolve({ scan: state.scan, layout: { ...layout, sections: [] } }).sections.find((item) => item.id === id);
   if (section.color !== null) section.color = fresh ? fresh.color : null;
-  // 宽度和别的固定下来的板块一样，记成自动判断的结果
+  // 宽度本来就和自动判断的一样时不动；不一样时，固定排版要像别的板块一样记下结果
   const auto = resolve({ scan: state.scan, layout }, { keepEmpty: true }).sections.find((item) => item.id === id);
-  if (auto) section.span = auto.full ? "full" : "normal";
+  if (!auto) return;
+  const natural = auto.full ? "full" : "normal";
+  if (span === natural) section.span = span;
+  else if (span !== "auto" && layout.theme.columns) section.span = natural;
 }
 
 /** 板块是不是已经是默认设置。 */
@@ -324,7 +329,7 @@ function replan(layout, picks, measure) {
     // 自动栏数和哪些板块跨栏有关，先清掉原来指定的
     for (const section of layout.sections) Object.assign(section, { span: "auto", column: null });
     const grid = resolve({ scan: state.scan, layout }, { keepEmpty: true });
-    const fixed = { columns: grid.columns, width: Math.min(2400, grid.width) };
+    const fixed = { columns: grid.columns, width: Math.min(MAX_WIDTH, grid.width) };
     const filled = list.filter((section) => section.items.length);
     const heights = filled.length ? measure({ ...layout, theme: { ...layout.theme, ...fixed } }) : new Map();
     const cards = filled.map(({ id, items }) => ({ id, count: items.length, ...heights.get(id) }));
@@ -382,7 +387,7 @@ export function setColumns(columns) {
   edit((layout) => {
     const { width } = gridSize(layout.theme, current().stats.commands);
     layout.theme.columns = columns;
-    if (columns) layout.theme.width = Math.max(640, Math.min(2400, Math.round(width)));
+    if (columns) layout.theme.width = Math.max(640, Math.min(MAX_WIDTH, Math.round(width)));
     for (const section of layout.sections) section.column = null;
   });
 }
@@ -394,14 +399,13 @@ const isOff = (layout, entry) =>
 
 const toggleIn = (list, value, on) => (on ? [...new Set([...list, value])] : list.filter((item) => item !== value));
 
-export function setVisible(ref, visible) {
-  edit((layout) => {
-    const entry = collectEntries(state.scan, layout).get(ref);
-    const off = isOff(layout, entry);
-    layout.hidden_commands = toggleIn(layout.hidden_commands, ref, !visible && !off);
-    layout.shown_commands = toggleIn(layout.shown_commands, ref, visible && off);
-  });
+function show(layout, ref, visible) {
+  const off = isOff(layout, collectEntries(state.scan, layout).get(ref));
+  layout.hidden_commands = toggleIn(layout.hidden_commands, ref, !visible && !off);
+  layout.shown_commands = toggleIn(layout.shown_commands, ref, visible && off);
 }
+
+export const setVisible = (ref, visible) => edit((layout) => show(layout, ref, visible));
 
 export function setPluginVisible(name, visible) {
   edit((layout) => {
@@ -446,21 +450,21 @@ function place(layout, ref, sectionId, beforeRef) {
 
 export function moveCommand(ref, sectionId, beforeRef = null) {
   if (beforeRef === ref) return;
+  // 放回原处不算移动，否则自动排版会被固定下来
+  const items = current().sections.find((section) => section.id === sectionId)?.items || [];
+  const index = items.findIndex((item) => item.ref === ref);
+  if (index >= 0 && (items[index + 1]?.ref ?? null) === beforeRef) return;
   edit((layout) => {
     place(layout, ref, sectionId, beforeRef);
     // 从指令池拖进来的隐藏指令，放下就表示要显示
-    const entry = collectEntries(state.scan, layout).get(ref);
-    if (!entry.visible) {
-      layout.hidden_commands = toggleIn(layout.hidden_commands, ref, false);
-      layout.shown_commands = toggleIn(layout.shown_commands, ref, isOff(layout, entry));
-    }
+    if (!collectEntries(state.scan, layout).get(ref).visible) show(layout, ref, true);
   });
 }
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-/** 保存指令文案。和插件原本一样的字段不记录，插件更新后会跟着变。 */
-export function updateCommand(ref, values, sectionId) {
+/** 保存对一条指令的修改，撤销时一起还原。和插件原本一样的文案不记录，插件更新后会跟着变。 */
+export function updateCommand(ref, values, sectionId, visible) {
   edit((layout) => {
     const custom = layout.custom_commands.find((item) => `custom:${item.id}` === ref);
     if (custom) Object.assign(custom, values);
@@ -473,6 +477,7 @@ export function updateCommand(ref, values, sectionId) {
       else delete layout.command_overrides[ref];
     }
     if (sectionId && sectionId !== sectionOf(ref)) place(layout, ref, sectionId, null);
+    if (visible !== undefined && visible !== collectEntries(state.scan, layout).get(ref).visible) show(layout, ref, visible);
   });
 }
 

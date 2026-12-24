@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import copy
 import json
 
 import pytest
@@ -289,3 +290,26 @@ async def test_api(menu):
         await api.call("GET", "nope", Call())
     assert missing.value.status == 404
     await menu.close()
+
+
+async def test_saving_again_after_failure_waits_for_the_new_try(menu):
+    menu.renderer.error = RuntimeError("坏了")
+    menu.save(menu.layout)
+    with pytest.raises(RuntimeError):
+        await menu.image()
+    menu.renderer.error = None
+    menu.save(menu.layout)
+    assert (await menu.image()).exists()
+
+
+async def test_saving_back_keeps_the_ready_image(menu):
+    first = await menu.image()
+    original = copy.deepcopy(menu.layout)
+    menu.renderer.hold = asyncio.Event()
+    menu.save({**original, "header": {**original["header"], "title": "新标题"}})
+    await asyncio.sleep(0)
+    menu.save(original)
+    menu.renderer.hold.set()
+    await asyncio.sleep(0.1)
+    assert first.exists() and menu.cached() == first
+    assert menu.renderer.finished == 1

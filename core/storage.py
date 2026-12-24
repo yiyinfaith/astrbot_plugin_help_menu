@@ -99,7 +99,8 @@ class AssetStore:
             raise StorageError(f"图片不能超过 {MAX_IMAGE_BYTES // 1024 // 1024} MB")
         try:
             with Image.open(BytesIO(data)) as source:
-                if source.format not in ("PNG", "JPEG", "WEBP"):
+                # 很多手机拍的 JPG 里还带着第二张图，Pillow 认成 MPO
+                if source.format not in ("PNG", "JPEG", "MPO", "WEBP"):
                     raise StorageError("只支持 PNG、JPG 和 WebP 图片")
                 if source.width * source.height > MAX_IMAGE_PIXELS:
                     raise StorageError("图片尺寸太大，请缩小后再上传")
@@ -116,7 +117,9 @@ class AssetStore:
             raise StorageError("图片无法识别或已损坏") from exc
         encoded = output.getvalue()
         name = f"{hashlib.sha256(encoded).hexdigest()[:16]}.webp"
-        if not (self.dir / name).exists():
+        if self.path(name):
+            self.touch({name})
+        else:
             write_atomic(self.dir / name, encoded)
         return name
 
@@ -291,7 +294,10 @@ def import_layout(data: bytes, assets: AssetStore, fonts: FontStore) -> tuple[di
 
     for group, key in _ASSET_FIELDS:
         name = layout[group][key]
-        if not name or assets.path(name):
+        if not name:
+            continue
+        if assets.path(name):
+            assets.touch({name})  # 重新计算保留时间，保存前不会被清掉
             continue
         content = _decode(bundle.get("assets"), name, MAX_IMAGE_BYTES)
         try:

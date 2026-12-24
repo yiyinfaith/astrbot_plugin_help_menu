@@ -210,6 +210,10 @@ async function start() {
     editHeader: () => showPanel("banner"),
     onZoom: (scale) => (zoomText.textContent = `${Math.round(scale * 100)}%`),
     onLayout: drawTools,
+    // 导入或撤销后图片是后来才读到的，补上左侧的缩略图
+    onAssets: () => {
+      for (const thumb of $("panel").querySelectorAll(".thumb")) thumb.style.backgroundImage = `url("${state.assets[thumb.dataset.asset] || ""}")`;
+    },
     onRender: ({ stats }) => ($("summary").textContent = `${stats.sections} 个板块，${stats.commands} 条指令`),
   });
   $("tools").append(tools.undo, tools.redo, tools.auto, tools.import, tools.export, tools.image, tools.save);

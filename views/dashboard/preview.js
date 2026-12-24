@@ -64,7 +64,9 @@ async function loadAssets() {
       }
     }),
   );
-  if (missing.length) schedule();
+  if (!missing.length) return;
+  schedule();
+  handlers.onAssets?.();
 }
 
 let fontWanted = "";

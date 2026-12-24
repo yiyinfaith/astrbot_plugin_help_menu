@@ -33,3 +33,10 @@ for (const pinned of [false, true]) {
   }
   assert(!S.isDirty() && S.current().columns === 6, "undo back to saved");
 }
+
+// 固定排版时记下的宽度不能超过上限，否则保存后会变
+S.state.scan = { plugins: names.map((name) => ({ ...plugin(name), commands: Array.from({ length: 70 }, (_, i) => ({ ...plugin(name).commands[0], ref: `${name}:${i}`, name: `${name}${i}` })) })) };
+S.load(JSON.parse(JSON.stringify(defaults)));
+S.setTheme("gap", 48);
+S.moveSection("plugin:b", ["b", "a", "c", "d", "e", "f"].map((name) => `plugin:${name}`), 0);
+assert(S.state.layout.theme.columns === 6 && S.state.layout.theme.width === 2400, "pinned width stays in range");

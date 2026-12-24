@@ -116,7 +116,7 @@ function imageField(label, id, onchange, hint) {
       },
     });
     holder.replaceChildren(
-      id ? h("div", { class: "thumb", style: `background-image: url("${state.assets[id] || ""}")` }) : "",
+      id ? h("div", { class: "thumb", "data-asset": id, style: `background-image: url("${state.assets[id] || ""}")` }) : "",
       choose,
       id
         ? button("移除", {
