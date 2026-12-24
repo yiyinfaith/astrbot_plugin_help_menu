@@ -214,8 +214,8 @@ async function start() {
   });
   $("tools").append(tools.undo, tools.redo, tools.auto, tools.import, tools.export, tools.image, tools.save);
   onChange((reason) => {
+    schedule(); // 放在最前面：后面的步骤就算出错，预览也会更新
     drawTools();
-    schedule();
     // 撤销、导入等整份变化时重画面板；平时只刷新列表，不打断正在输入的控件
     if (reason === "load") drawPanel();
     else panel?.refresh?.();

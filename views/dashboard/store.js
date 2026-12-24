@@ -45,7 +45,9 @@ function look() {
       continue;
     }
     if (!row) rows.push((row = Array.from({ length: columns }, () => [])));
-    row[(column !== null && column < columns ? column : columnsOf.get(id)) ?? 0].push(id);
+    // 刚把栏数改少时，记下的位置还是改之前的，可能超出现在的栏数；画布重排后会更新
+    const place = [column, columnsOf.get(id)].find((index) => index != null && index < columns) ?? 0;
+    row[place].push(id);
   }
   const byKey = (list) => list.sort((a, b) => (a[0] < b[0] ? -1 : 1));
   const all = resolve({ scan, layout }, { keepEmpty: true, keepHidden: true }).sections;

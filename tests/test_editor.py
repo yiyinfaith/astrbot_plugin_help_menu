@@ -14,7 +14,7 @@ from test_merge import NODE
 pytestmark = pytest.mark.skipif(NODE is None, reason="没有 Node")
 
 
-@pytest.mark.parametrize("name", ["editor_reset", "editor_tidy"])
+@pytest.mark.parametrize("name", ["editor_reset", "editor_tidy", "editor_columns"])
 def test_editor(name):
     script = ROOT / f"tests/{name}.mjs"
     store = (ROOT / "views/dashboard/store.js").as_uri()
