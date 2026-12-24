@@ -169,3 +169,21 @@ def test_folder_is_not_sent_to_renderer():
         item["folder"] = f"astrbot_plugin_{item['name']}"
     slim, _ = compact(scan, normalize_layout({"sections": []})[0])
     assert slim["plugins"] and all("folder" not in item for item in slim["plugins"])
+
+
+@pytest.mark.parametrize(
+    ("counts", "columns", "wide"),
+    [
+        ((5,), 2, 1),  # 只有一个板块
+        ((7, 32), 3, 2),  # 大的跨栏后只剩一个，也跨栏
+        ((32, 5, 5), 2, 1),  # 剩两个就排两栏
+        ((2, 44, 10, 1, 77), 3, 1),
+        ((10, 10, 10, 10), 3, 0),  # 坐得满就不变
+    ],
+)
+def test_auto_columns_leave_no_empty_column(counts, columns, wide):
+    scan = {"plugins": [plugin(f"p{i}", *(command(f"p{i}/{n}", f"c{i}-{n}") for n in range(size))) for i, size in enumerate(counts)]}
+    result = resolve(scan)
+    assert (result["columns"], sum(x["full"] for x in result["sections"])) == (columns, wide)
+    # 自己选的栏数照用
+    assert resolve(scan, theme={"columns": 6, "width": 1500})["columns"] == 6

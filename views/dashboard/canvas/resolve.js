@@ -61,6 +61,23 @@ export function gridSize(theme, total) {
   return { columns, width: PAGE_PADDING * 2 + columns * AUTO_COLUMN_WIDTH + (columns - 1) * theme.gap };
 }
 
+/**
+ * 定下哪些板块跨栏，返回实际栏数。没指定宽度的板块占了大半指令时跨栏，避免一栏特别长。
+ * auto 表示栏数是自动的：剩下的板块坐不满就减少栏数，只剩一个就让它也跨栏，不留空栏。画布宽度不变。
+ */
+function fitColumns(sections, total, columns, auto) {
+  for (const section of sections) {
+    section.full =
+      section.span === "full" ||
+      (section.span === "auto" && columns > 1 && section.items.length > Math.max(8, (total / columns) * 1.1));
+  }
+  const narrow = sections.filter((section) => !section.full && section.items.length);
+  if (!auto || !narrow.length || narrow.length >= columns) return columns;
+  if (narrow.length > 1) return fitColumns(sections, total, columns - 1, auto);
+  if (narrow[0].span === "auto") narrow[0].full = true;
+  return columns;
+}
+
 /** 板块没有指定图标时，按标题和插件名猜一个。 */
 export function guessIcon(title, plugin = "") {
   const hit = (text) => ICON_RULES.find(([rule]) => rule.test(text))?.[1];
@@ -177,14 +194,10 @@ export function resolve({ scan, layout }, { keepEmpty = false, keepHidden = fals
     result.push(section);
   }
 
-  // 没指定宽度的板块：一张卡片就占了大半指令时改成跨栏，避免一栏特别长
   const total = result.reduce((sum, section) => sum + section.items.length, 0);
-  const { columns, width } = gridSize(layout.theme, total);
-  for (const section of result) {
-    section.full =
-      section.span === "full" ||
-      (section.span === "auto" && columns > 1 && section.items.length > Math.max(8, (total / columns) * 1.1));
-  }
+  const grid = gridSize(layout.theme, total);
+  const { width } = grid;
+  const columns = fitColumns(result, total, grid.columns, !layout.theme.columns);
 
   const usedPlugins = new Set(result.flatMap((section) => section.items.map((item) => item.plugin).filter(Boolean)));
   return { sections: result, columns, width, stats: { plugins: usedPlugins.size, commands: total, sections: result.length } };

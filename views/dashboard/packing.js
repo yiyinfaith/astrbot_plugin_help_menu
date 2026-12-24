@@ -111,9 +111,17 @@ function shape(cards, place, columns, gap) {
 export function bestPlan(cards, columns, gap, wideFirst) {
   if (!cards.length) return { order: [], wide: new Set(), columnOf: null };
   const bySize = [...cards].filter((card) => card.count >= MIN_WIDE_ITEMS).sort((a, b) => b.normal - a.normal);
-  let best = null;
+  const plans = [];
   for (let count = 0; count <= (columns > 1 ? Math.min(MAX_WIDE, bySize.length) : 0); count += 1) {
     const wide = new Set(bySize.slice(0, count).map((card) => card.id));
+    // 只剩一张时让它也跨栏，免得旁边全空着
+    if (columns > 1 && cards.length - count === 1) for (const card of cards) wide.add(card.id);
+    plans.push(wide);
+  }
+  // 剩下的卡片坐不满各栏的排法会留空栏，有别的排法就不用
+  const seated = plans.filter((wide) => wide.size === cards.length || cards.length - wide.size >= columns);
+  let best = null;
+  for (const wide of seated.length ? seated : plans) {
     const order = wideFirst ? [...cards.filter((card) => wide.has(card.id)), ...cards.filter((card) => !wide.has(card.id))] : cards;
     const parts = bands(order, wide);
     const columnOf = new Map();
@@ -131,7 +139,7 @@ export function bestPlan(cards, columns, gap, wideFirst) {
     });
     const natural = evaluate((list) => flow(list.map((card) => card.normal), columns));
     const enough = natural.height <= packed.height * CLOSE_ENOUGH && natural.spread <= Math.max(LEVEL_LIMIT, packed.spread);
-    const score = packed.height * (1 + WIDE_PENALTY * count);
+    const score = packed.height * (1 + WIDE_PENALTY * wide.size);
     if (best && score >= best.score) continue;
     best = { score, order: order.map((card) => card.id), wide, columnOf: enough ? null : columnOf };
   }

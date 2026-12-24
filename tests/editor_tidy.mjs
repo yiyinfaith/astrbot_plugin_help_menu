@@ -40,6 +40,11 @@ const giant = bestPlan([cardOf("a", 5, 3), cardOf("big", 60, 3), cardOf("b", 5, 
 assert(giant.order[0] === "big" && giant.wide.has("big") && giant.wide.size === 1, "a giant card spans all columns and goes first");
 const even = bestPlan(["a", "b", "c", "d", "e", "f"].map((id) => cardOf(id, 10, 3)), 3, 20, true);
 assert(!even.wide.size && even.columnOf === null, "even cards stay automatic");
+for (const counts of [[5], [7, 32], [32, 30], [32, 5, 5, 5], [77, 44, 10, 2, 1]]) {
+  const plan = bestPlan(counts.map((count, i) => cardOf(`n${i}`, count, 3)), 3, 20, true);
+  const left = counts.length - plan.wide.size;
+  assert(!left || left >= 3, `no empty column: ${counts}`);
+}
 
 // 高度差不多但底部参差时，要用算出来的分栏
 for (let round = 0; round < 60; round += 1) {

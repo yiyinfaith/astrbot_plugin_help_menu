@@ -320,26 +320,26 @@ function replan(layout, picks, measure) {
   pin(layout);
 
   if (columns) {
-    layout.theme.columns = 0;
-    layout.theme.width = state.defaults.theme.width;
+    Object.assign(layout.theme, { columns: 0, width: state.defaults.theme.width });
+    // 自动栏数和哪些板块跨栏有关，先清掉原来指定的
+    for (const section of layout.sections) Object.assign(section, { span: "auto", column: null });
     const grid = resolve({ scan: state.scan, layout }, { keepEmpty: true });
+    const fixed = { columns: grid.columns, width: Math.min(2400, grid.width) };
     const filled = list.filter((section) => section.items.length);
-    const heights = filled.length ? measure(layout) : new Map();
+    const heights = filled.length ? measure({ ...layout, theme: { ...layout.theme, ...fixed } }) : new Map();
     const cards = filled.map(({ id, items }) => ({ id, count: items.length, ...heights.get(id) }));
     const plan = bestPlan(cards, grid.columns, layout.theme.gap, order);
     if (order) {
       const byId = new Map(list.map((section) => [section.id, section]));
       list = [...plan.order.map((id) => byId.get(id)), ...list.filter((section) => !section.items.length)];
     }
-    for (const section of layout.sections) {
-      section.span = "auto";
-      section.column = plan.columnOf?.get(section.id) ?? null;
-    }
+    for (const section of layout.sections) section.column = plan.columnOf?.get(section.id) ?? null;
     // 宽度和自动判断的一样，又不用指定栏，就不固定
     const natural = visibleSections(layout).every((section) => section.full === plan.wide.has(section.id));
     if (plan.columnOf || !natural)
       for (const { id } of filled) find(layout, id).span = plan.wide.has(id) ? "full" : "normal";
-    if (plan.columnOf) Object.assign(layout.theme, { columns: grid.columns, width: Math.min(2400, grid.width) });
+    const settled = resolve({ scan: state.scan, layout }, { keepEmpty: true });
+    if (plan.columnOf || settled.columns !== grid.columns) Object.assign(layout.theme, fixed);
   }
 
   if (order) {
